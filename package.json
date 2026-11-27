@@ -1,0 +1,15 @@
+{
+  "name": "talentvision-ats",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=apps/api run dev",
+    "dev:career": "npm --workspace=apps/career-site run dev",
+    "dev:dashboard": "npm --workspace=apps/dashboard run dev",
+    "build": "npm --workspaces --if-present run build",
+    "typecheck": "npm --workspaces --if-present run typecheck"
+  }
+}

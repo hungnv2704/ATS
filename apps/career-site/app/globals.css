@@ -1,0 +1,32 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+  body { @apply bg-white text-ink font-sans antialiased; font-size: 16px; line-height: 1.6; }
+  :focus-visible { outline: 3px solid #4F7CFF; outline-offset: 2px; }
+  .on-indigo :focus-visible { outline-color: #FFFFFF; }
+  .on-indigo a, .on-indigo button { -webkit-tap-highlight-color: transparent; }
+  button, a, input, select, textarea { min-height: 0; }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-6 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50; min-height: 44px; }
+  .btn-primary { @apply btn bg-indigo text-white hover:bg-ink; }
+  .btn-white { @apply btn bg-white text-indigo hover:bg-lavender; }
+  .btn-outline { @apply btn border border-indigo bg-white text-indigo hover:bg-lavender; }
+  .btn-ghost { @apply btn text-indigo hover:bg-lavender; }
+  .field { @apply w-full rounded-field border border-line bg-white px-4 text-ink; min-height: 48px; }
+  .field:focus-visible { outline-offset: 0; border-color: #4F7CFF; }
+  .field[aria-invalid='true'] { @apply border-danger; }
+  .label { @apply mb-1 block text-sm font-semibold text-ink; }
+  .hint { @apply mt-1 text-sm text-muted; }
+  .err { @apply mt-1 text-sm font-medium text-danger; }
+  .h-section { @apply text-[26px] font-bold leading-[1.15] sm:text-[34px]; }
+  .wrap { @apply mx-auto w-full max-w-page px-5 sm:px-8; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

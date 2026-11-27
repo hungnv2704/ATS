@@ -1,0 +1,600 @@
+// TalentVision ATS — Prisma Schema (SQLite)
+// Covers all 14 Use Cases (UC-CP-01..03, UC-ATS-01..11)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// UC-ATS-01: Users, RBAC, Master Data, System Config, Email Templates, Audit
+// ============================================================================
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  passwordHash String
+  name         String
+  /// ADMIN | RECRUITER | HIRING_MANAGER | INTERVIEWER | LEADERSHIP
+  role         String      @default("RECRUITER")
+  employeeCode String?     @unique
+  title        String?
+  avatarUrl    String?
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  requisitionsCreated JobRequisition[]           @relation("RequisitionCreator")
+  statusChanges       ApplicationStatusHistory[] @relation("StatusChanger")
+  evaluations         InterviewEvaluation[]      @relation("InterviewerEvaluations")
+  auditLogs           AuditLog[]                 @relation("AuditActor")
+
+  @@index([role])
+  @@index([departmentId])
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  nameEn    String?
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         User[]
+  requisitions  JobRequisition[]
+  jobs          Job[]
+  subscriptions JobAlertSubscription[]
+}
+
+model Location {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  nameEn    String?
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  requisitions JobRequisition[]
+  jobs         Job[]
+}
+
+model JobLevel {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  nameEn    String?
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  requisitions JobRequisition[]
+  jobs         Job[]
+}
+
+model CandidateSource {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  nameEn    String?
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model RejectionReason {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  nameEn    String?
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  applications Application[]
+}
+
+model SystemConfig {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  valueJson   String
+  description String?
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+model EmailTemplate {
+  id            String   @id @default(cuid())
+  key           String   @unique
+  name          String
+  subjectVi     String
+  bodyVi        String
+  subjectEn     String
+  bodyEn        String
+  variablesJson String   @default("[]")
+  isActive      Boolean  @default(true)
+  version       Int      @default(1)
+  updatedAt     DateTime @updatedAt
+}
+
+/// NFR-06: Append-only audit trail (never UPDATE or DELETE rows)
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?
+  actor       User?    @relation("AuditActor", fields: [actorId], references: [id])
+  actorEmail  String?
+  action      String
+  entityType  String
+  entityId    String?
+  ipAddress   String?
+  detailsJson String   @default("{}")
+  createdAt   DateTime @default(now())
+
+  @@index([actorId])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// ============================================================================
+// UC-ATS-05: Job Requisition (2-level approval) & UC-ATS-03: Job & JD
+// ============================================================================
+
+model JobRequisition {
+  id                  String      @id @default(cuid())
+  code                String      @unique
+  title               String
+  /// DRAFT | PENDING_L1 | PENDING_L2 | APPROVED | NEED_REVISION | REJECTED
+  status              String      @default("DRAFT")
+  minSalary           Int
+  maxSalary           Int
+  headcount           Int         @default(1)
+  /// EXPANSION | REPLACEMENT
+  reason              String      @default("EXPANSION")
+  targetDate          DateTime
+  description         String      @default("")
+  employmentType      String      @default("ONSITE")
+  departmentId        String
+  department          Department  @relation(fields: [departmentId], references: [id])
+  levelId             String?
+  level               JobLevel?   @relation(fields: [levelId], references: [id])
+  locationId          String?
+  location            Location?   @relation(fields: [locationId], references: [id])
+  createdById         String
+  createdBy           User        @relation("RequisitionCreator", fields: [createdById], references: [id])
+  approvalHistoryJson String      @default("[]")
+  approvedAt          DateTime?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  jobs Job[]
+
+  @@index([status])
+  @@index([departmentId])
+  @@index([createdById])
+}
+
+model Job {
+  id                     String          @id @default(cuid())
+  code                   String?
+  slug                   String          @unique
+  title                  String
+  departmentId           String
+  department             Department      @relation(fields: [departmentId], references: [id])
+  locationId             String
+  location               Location        @relation(fields: [locationId], references: [id])
+  levelId                String
+  level                  JobLevel        @relation(fields: [levelId], references: [id])
+  /// ONSITE | HYBRID | REMOTE
+  employmentType         String          @default("ONSITE")
+  requisitionId          String?
+  requisition            JobRequisition? @relation(fields: [requisitionId], references: [id])
+  description            String          @default("")
+  requirements           String          @default("")
+  benefits               String          @default("")
+  /// APPROVED | DRAFT | OPEN | PAUSED | CLOSED
+  status                 String          @default("DRAFT")
+  headcount              Int             @default(1)
+  salaryMin              Int?
+  salaryMax              Int?
+  showSalary             Boolean         @default(true)
+  expiredDate            DateTime
+  openedAt               DateTime?
+  closedAt               DateTime?
+  jdVersion              String          @default("1.0")
+  interviewRounds        Int             @default(2)
+  criteriaJson           String          @default("{}")
+  screeningQuestionsJson String          @default("[]")
+  hmsAssignedJson        String          @default("[]")
+  referralBonus          Int?            @default(5000000)
+  isHot                  Boolean         @default(false)
+  createdById            String?
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  applications         Application[]
+  multipostingRecords  MultipostingRecord[]
+  reengagementCampaign ReengagementCampaign[]
+  referralLinks        ReferralLink[]
+
+  @@index([status, expiredDate])
+  @@index([departmentId])
+  @@index([locationId])
+  @@index([levelId])
+}
+
+// ============================================================================
+// UC-CP-02 & UC-ATS-06: Candidate, ConsentLog, Application, Kanban History
+// ============================================================================
+
+model Candidate {
+  id                String    @id @default(cuid())
+  /// BR-05: Unique email prevents duplicate Candidate records
+  email             String    @unique
+  fullName          String
+  phone             String
+  linkedinUrl       String?
+  currentTitle      String?
+  yearsOfExperience Int?
+  marketingConsent  Boolean   @default(false)
+  unsubscribedAt    DateTime?
+  unsubscribeToken  String?   @unique
+  tagsJson          String    @default("[]")
+  parsedProfileJson String    @default("{}")
+  anonymizedAt      DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  consentLogs       ConsentLog[]
+  applications      Application[]
+  talentPoolMembers TalentPoolMember[]
+
+  @@index([marketingConsent])
+}
+
+/// BR-02 / AC-05: Mandatory PDPD (Decree 13/2023/ND-CP) consent trail
+model ConsentLog {
+  id               String    @id @default(cuid())
+  candidateId      String
+  candidate        Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  consentAgreed    Boolean   @default(true)
+  marketingConsent Boolean   @default(false)
+  consentVersion   String    @default("v2.0")
+  ipAddress        String?
+  userAgent        String?
+  createdAt        DateTime  @default(now())
+
+  @@index([candidateId])
+}
+
+model Application {
+  id                   String           @id @default(cuid())
+  trackingCode         String           @unique
+  jobId                String
+  job                  Job              @relation(fields: [jobId], references: [id])
+  candidateId          String
+  candidate            Candidate        @relation(fields: [candidateId], references: [id])
+  /// NEW | SCREENING | INTERVIEW_1 | INTERVIEW_2 | OFFER | HIRED | REJECTED
+  stage                String           @default("NEW")
+  /// Optimistic concurrency control for Kanban drag & drop
+  version              Int              @default(1)
+  /// CAREER_PORTAL | TOPCV | VIETNAMWORKS | LINKEDIN | FACEBOOK | REFERRAL | TALENT_POOL
+  source               String           @default("CAREER_PORTAL")
+  referrerEmployeeId   String?
+  /// NONE | PENDING | ELIGIBLE | PAID
+  referralBonusStatus  String           @default("NONE")
+  matchScore           Int?
+  aiSummaryJson        String           @default("{}")
+  screeningAnswersJson String           @default("[]")
+  cvFileName           String
+  cvFilePath           String
+  /// PENDING | PARSED | MANUAL_REVIEW
+  cvParseStatus        String           @default("PARSED")
+  rejectionReasonId    String?
+  rejectionReason      RejectionReason? @relation(fields: [rejectionReasonId], references: [id])
+  rejectionNote        String?
+  notesJson            String           @default("[]")
+  stageEnteredAt       DateTime         @default(now())
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  statusHistory     ApplicationStatusHistory[]
+  interviews        InterviewSchedule[]
+  offers            Offer[]
+  preboardingRecord PreboardingRecord?
+
+  @@index([jobId, stage])
+  @@index([candidateId])
+  @@index([stage, stageEnteredAt])
+  @@index([referrerEmployeeId])
+}
+
+model ApplicationStatusHistory {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  fromStage     String?
+  toStage       String
+  changedById   String?
+  changedBy     User?       @relation("StatusChanger", fields: [changedById], references: [id])
+  note          String?
+  createdAt     DateTime    @default(now())
+
+  @@index([applicationId, createdAt])
+}
+
+// ============================================================================
+// UC-ATS-07: Interview Schedule & Scorecard Evaluations
+// ============================================================================
+
+model InterviewSchedule {
+  id                String      @id @default(cuid())
+  applicationId     String
+  application       Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  roundName         String
+  /// INTERVIEW_1 | INTERVIEW_2
+  roundStage        String      @default("INTERVIEW_1")
+  /// ONLINE | OFFLINE
+  format            String      @default("ONLINE")
+  scheduledAt       DateTime
+  durationMinutes   Int         @default(60)
+  meetingLink       String?
+  location          String?
+  /// SCHEDULED | RESCHEDULED | CANCELLED | COMPLETED
+  status            String      @default("SCHEDULED")
+  participantsJson  String      @default("[]")
+  aiQuestionsJson   String      @default("{}")
+  icsUid            String?
+  cancelReason      String?
+  reminder24hSentAt DateTime?
+  reminder2hSentAt  DateTime?
+  createdById       String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  evaluations InterviewEvaluation[]
+
+  @@index([applicationId])
+  @@index([scheduledAt, status])
+}
+
+model InterviewEvaluation {
+  id             String            @id @default(cuid())
+  interviewId    String
+  interview      InterviewSchedule @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  interviewerId  String
+  interviewer    User              @relation("InterviewerEvaluations", fields: [interviewerId], references: [id])
+  scoresJson     String            @default("[]")
+  totalScore     Float             @default(0)
+  strengths      String            @default("")
+  weaknesses     String            @default("")
+  /// RECOMMEND_HIRE | HOLD | REJECT
+  recommendation String            @default("HOLD")
+  isLocked       Boolean           @default(false)
+  submittedAt    DateTime?
+  unlockedById   String?
+  unlockedAt     DateTime?
+  unlockReason   String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([interviewId, interviewerId])
+  @@index([interviewerId])
+}
+
+// ============================================================================
+// UC-ATS-08: Offer & UC-ATS-09: Pre-boarding, Onboarding & HRMS Sync
+// ============================================================================
+
+model Offer {
+  id                  String      @id @default(cuid())
+  code                String?
+  applicationId       String
+  application         Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  version             Int         @default(1)
+  templateKey         String      @default("OFFER_LETTER")
+  baseSalary          Int
+  allowance           Int         @default(0)
+  bonus               Int         @default(0)
+  probationMonths     Int         @default(2)
+  probationRate       Int         @default(85)
+  startDate           DateTime
+  expiresAt           DateTime
+  /// DRAFT | PENDING_APPROVAL | PENDING_SPECIAL_APPROVAL | APPROVED | SENT | ACCEPTED | DECLINED | EXPIRED
+  status              String      @default("DRAFT")
+  budgetExceeded      Boolean     @default(false)
+  secretToken         String      @unique
+  viewedAt            DateTime?
+  respondedAt         DateTime?
+  responderIp         String?
+  declineReason       String?
+  negotiationNote     String?
+  approvalHistoryJson String      @default("[]")
+  createdById         String?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  @@index([applicationId, version])
+  @@index([status, expiresAt])
+}
+
+model PreboardingRecord {
+  id                    String      @id @default(cuid())
+  applicationId         String      @unique
+  application           Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  secretToken           String      @unique
+  /// PENDING_DOCS | DOCS_SUBMITTED | VERIFIED | SYNCED_HRMS | SYNC_FAILED | NO_SHOW
+  status                String      @default("PENDING_DOCS")
+  /// AES-256 encrypted JSON containing CCCD, bankAccount, bankName, taxCode (BR-02)
+  encryptedIdentityJson String      @default("")
+  docsJson              String      @default("[]")
+  resubmitNote          String?
+  managerInfoJson       String      @default("{}")
+  buddyInfoJson         String      @default("{}")
+  welcomeKitJson        String      @default("{}")
+  hrmsEmployeeId        String?
+  hrmsSyncedAt          DateTime?
+  dlqPayloadJson        String?
+  checklistJson         String      @default("[]")
+  verifiedById          String?
+  verifiedAt            DateTime?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+}
+
+// ============================================================================
+// UC-ATS-10: Talent Pool & CRM Campaigns
+// ============================================================================
+
+model TalentPool {
+  id          String   @id @default(cuid())
+  name        String
+  description String   @default("")
+  tagsJson    String   @default("[]")
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members   TalentPoolMember[]
+  campaigns ReengagementCampaign[]
+}
+
+model TalentPoolMember {
+  id          String     @id @default(cuid())
+  poolId      String
+  pool        TalentPool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  candidateId String
+  candidate   Candidate  @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  tagsJson    String     @default("[]")
+  note        String?
+  addedById   String?
+  addedAt     DateTime   @default(now())
+
+  @@unique([poolId, candidateId])
+  @@index([candidateId])
+}
+
+model ReengagementCampaign {
+  id             String     @id @default(cuid())
+  name           String
+  poolId         String
+  pool           TalentPool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  jobId          String?
+  job            Job?       @relation(fields: [jobId], references: [id])
+  templateKey    String     @default("REENGAGEMENT")
+  subject        String
+  body           String
+  /// DRAFT | SENT
+  status         String     @default("SENT")
+  sentCount      Int        @default(0)
+  excludedCount  Int        @default(0)
+  openedCount    Int        @default(0)
+  clickedCount   Int        @default(0)
+  reappliedCount Int        @default(0)
+  sentAt         DateTime?  @default(now())
+  createdById    String?
+  createdAt      DateTime   @default(now())
+}
+
+// ============================================================================
+// UC-ATS-04: Multiposting & UC-CP-03: Referral Links
+// ============================================================================
+
+model MultipostingRecord {
+  id            String    @id @default(cuid())
+  jobId         String
+  job           Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  /// CAREER_PORTAL | TOPCV | VIETNAMWORKS | LINKEDIN | FACEBOOK
+  channel       String
+  /// PUBLISHED | FAILED | UNPUBLISHED
+  status        String    @default("PUBLISHED")
+  externalUrl   String?
+  utmSource     String
+  viewsCount    Int       @default(0)
+  estimatedCost Int       @default(0)
+  errorMessage  String?
+  publishedAt   DateTime? @default(now())
+  unpublishedAt DateTime?
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([jobId, channel])
+}
+
+model ReferralLink {
+  id             String   @id @default(cuid())
+  employeeCode   String
+  employeeEmail  String
+  employeeName   String
+  departmentName String?
+  jobId          String
+  job            Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  clicksCount    Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@unique([employeeCode, jobId])
+  @@index([employeeEmail])
+}
+
+// ============================================================================
+// UC-ATS-02: Career Portal CMS & UC-CP-01/02: Job Alerts & OTP Challenges
+// ============================================================================
+
+model CmsContent {
+  id               String    @id @default("default")
+  /// DRAFT | PUBLISHED
+  status           String    @default("PUBLISHED")
+  heroTitle        String
+  heroSubtitle     String
+  heroImageUrl     String?
+  coreValuesJson   String    @default("[]")
+  benefitsJson     String    @default("[]")
+  lifePhotosJson   String    @default("[]")
+  testimonialsJson String    @default("[]")
+  faqsJson         String    @default("[]")
+  contactJson      String    @default("{}")
+  eventsJson       String    @default("[]")
+  publishedAt      DateTime? @default(now())
+  updatedById      String?
+  updatedAt        DateTime  @updatedAt
+}
+
+model JobAlertSubscription {
+  id               String      @id @default(cuid())
+  email            String
+  departmentId     String?
+  department       Department? @relation(fields: [departmentId], references: [id])
+  keyword          String?
+  isActive         Boolean     @default(true)
+  unsubscribeToken String?     @unique
+  createdAt        DateTime    @default(now())
+
+  @@index([email])
+}
+
+model OtpChallenge {
+  id          String    @id @default(cuid())
+  email       String
+  /// APPLY | REFERRAL | TRACK
+  purpose     String    @default("APPLY")
+  otpCode     String
+  attempts    Int       @default(0)
+  expiresAt   DateTime
+  lockedUntil DateTime?
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([email, purpose])
+}

@@ -1,0 +1,121 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+[data-theme='dark'] {
+  --bg: 18 18 18;
+  --card: 30 30 30;
+  --line: 44 44 46;
+  --hover: 37 37 37;
+  --ink: 255 255 255;
+  --mute: 152 152 157;
+  --accent: 0 229 255;
+  --accent-ink: 10 10 10;
+  --secondary: 50 215 75;
+  --chart: 0 229 255;
+  --danger: 255 69 58;
+  --danger-bg: 58 28 28;
+  --warn: 255 214 10;
+  --warn-bg: 58 50 14;
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --bg: 248 250 252;
+  --card: 255 255 255;
+  --line: 226 232 240;
+  --hover: 241 245 249;
+  --ink: 15 23 42;
+  --mute: 100 116 139;
+  --accent: 42 30 143;
+  --accent-ink: 255 255 255;
+  --secondary: 22 163 74;
+  --chart: 2 132 199;
+  --danger: 220 38 38;
+  --danger-bg: 254 242 242;
+  --warn: 180 83 9;
+  --warn-bg: 255 247 237;
+  color-scheme: light;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-ink antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  ::selection {
+    background: rgb(var(--accent) / 0.3);
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line)) transparent;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-card border border-line bg-card;
+  }
+  .num {
+    @apply font-mono tabular-nums;
+  }
+  .btn {
+    @apply inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-accent-ink hover:opacity-90;
+  }
+  .btn-ghost {
+    @apply btn border border-line text-ink hover:bg-hover;
+  }
+  .btn-danger {
+    @apply btn border border-danger/50 bg-danger-bg text-danger hover:border-danger;
+  }
+  .btn-sm {
+    @apply h-8 px-2.5 text-xs;
+  }
+  .input {
+    @apply h-9 w-full rounded-lg border border-line bg-bg px-3 text-sm text-ink placeholder:text-mute focus:border-accent focus:outline-none;
+  }
+  textarea.input {
+    @apply h-auto py-2;
+  }
+  .label {
+    @apply mb-1 block text-xs font-medium text-mute;
+  }
+  .th {
+    @apply px-4 py-3 text-left text-xs font-medium text-mute;
+  }
+  .td {
+    @apply px-4 py-3 text-sm;
+  }
+  .alert-box {
+    @apply rounded-lg border-l-4 border-danger bg-danger-bg px-4 py-3 text-sm text-ink;
+  }
+  .warn-box {
+    @apply rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-sm text-ink;
+  }
+  .skeleton {
+    @apply animate-pulse rounded-lg bg-hover;
+  }
+}
+
+@media print {
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+}
