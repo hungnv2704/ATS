@@ -4,10 +4,10 @@ import type { AuthUser } from './types';
 
 /* ---------------- Theme ---------------- */
 type Theme = 'dark' | 'light';
-const ThemeCtx = createContext<{ theme: Theme; toggle: () => void }>({ theme: 'dark', toggle: () => {} });
+const ThemeCtx = createContext<{ theme: Theme; toggle: () => void }>({ theme: 'light', toggle: () => {} });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('tv-theme') === 'light' ? 'light' : 'dark'));
+  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('tv-theme') === 'dark' ? 'dark' : 'light'));
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('tv-theme', theme);

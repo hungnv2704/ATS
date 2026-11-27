@@ -1,116 +1,56 @@
-# TalentVision ATS — Hệ thống Tuyển dụng Nội bộ & Career Portal
+# TalentVision ATS — Hệ thống Tuyển dụng Nội bộ
 
-**TalentVision ATS** là nền tảng quản lý tuyển dụng (Applicant Tracking System) toàn diện cho doanh nghiệp, kết nối liền mạch giữa **Career Site** công khai dành cho ứng viên và **ATS Dashboard** nội bộ dành cho HR/Recruiter, Hiring Manager, Interviewer và Ban lãnh đạo.
+**TalentVision ATS** là nền tảng quản lý tuyển dụng toàn diện dành cho doanh nghiệp, giúp kết nối mượt mà từ lúc ứng viên xem tin tuyển dụng, nộp hồ sơ, phỏng vấn, nhận thư mời làm việc cho đến ngày đầu tiên đi làm.
 
----
-
-## 1. Dự án giải quyết vấn đề gì cho doanh nghiệp?
-
-| Nỗi đau thường gặp | Giải pháp trong TalentVision ATS |
-| :--- | :--- |
-| **Hồ sơ rời rạc qua Email/Excel, dễ thất lạc và trùng lặp** | Tập trung toàn bộ hồ sơ ứng viên về một hệ thống duy nhất, tự động chống trùng theo Email nhưng vẫn lưu lịch sử các lần ứng tuyển trước. |
-| **Ứng viên nộp CV xong không biết bao giờ có phản hồi** | Career Site hiển thị minh bạch lộ trình 4 bước kèm thời gian cam kết, cấp mã hồ sơ và cổng `/track` để ứng viên tự tra cứu tiến độ. |
-| **Thiếu kiểm soát định biên, ngân sách và quy trình duyệt** | Đề xuất tuyển dụng (Requisition) phải qua phê duyệt đa cấp trước khi mở Job; Offer vượt khung ngân sách tự động kích hoạt luồng duyệt đặc biệt; Kanban chặn kéo-thả nhảy cóc vòng phỏng vấn và bắt buộc chọn lý do từ chối. |
-| **Rủi ro rò rỉ dữ liệu cá nhân (PII) & tuân thủ pháp luật** | Ghi nhận Consent điện tử theo Nghị định 13/2023/NĐ-CP, hỗ trợ Opt-out/Unsubscribe, mã hóa AES-256-GCM cho CCCD/tài khoản ngân hàng khi Pre-boarding, phân quyền cô lập theo phòng ban (RBAC) và Audit Log bất biến (append-only). |
-| **Chấm điểm phỏng vấn thiếu khách quan, tốn thời gian điều phối** | Kiểm tra trùng lịch phỏng vấn tự động, xuất file lịch `.ics`, gợi ý câu hỏi theo khoảng trống kỹ năng, khóa phiếu đánh giá (Scorecard) sau khi nộp để tránh ảnh hưởng chéo giữa các giám khảo. |
+Hệ thống được thiết kế cho mọi thành viên tham gia tuyển dụng đều dễ dàng sử dụng: **Ứng viên**, **Chuyên viên tuyển dụng (HR)**, **Trưởng bộ phận**, **Người phỏng vấn** và **Ban lãnh đạo**.
 
 ---
 
-## 2. Hình ảnh minh họa tính năng
+## 1. Hệ thống giải quyết những vấn đề gì?
 
-### Career Site — Cổng thông tin Tuyển dụng & Nộp CV 3 bước
-Trang tuyển dụng tối ưu trải nghiệm ứng viên: lộ trình 4 bước rõ ràng, thẻ nộp CV nổi, tìm kiếm & lọc việc làm tức thì, xem chi tiết JD, xác thực OTP, ghi nhận Consent và tra cứu trạng thái hồ sơ.
+- **Chấm dứt cảnh quản lý CV rời rạc qua Email và Excel:** Toàn bộ hồ sơ ứng viên từ các kênh đều tập trung về một nơi, tự động nhận diện hồ sơ nộp lại để không bị trùng lặp mà vẫn giữ nguyên lịch sử ứng tuyển trước đó.
+- **Giúp ứng viên an tâm vì luôn biết mình đang ở đâu:** Trang tuyển dụng công khai lộ trình 4 bước kèm thời gian phản hồi dự kiến. Sau khi nộp CV, ứng viên nhận ngay mã hồ sơ để tự tra cứu tiến độ bất kỳ lúc nào.
+- **Kiểm soát chặt ngân sách và quy trình duyệt:** Đề xuất tuyển dụng phải được phê duyệt trước khi mở vị trí; thư mời nhận việc (Offer) vượt khung ngân sách sẽ tự động cảnh báo để trình cấp cao duyệt; bảng theo dõi ứng viên ngăn kéo-thả nhảy cóc vòng phỏng vấn và yêu cầu chọn lý do từ chối rõ ràng.
+- **Đánh giá phỏng vấn khách quan, tiết kiệm thời gian:** Tự động kiểm tra trùng lịch khi đặt hẹn, gợi ý bộ câu hỏi phỏng vấn theo kỹ năng còn thiếu của ứng viên và khóa phiếu điểm sau khi nộp để các giám khảo không bị ảnh hưởng lẫn nhau.
+- **Bảo vệ thông tin cá nhân ứng viên:** Có bước xác nhận đồng ý xử lý dữ liệu trước khi nộp CV, hỗ trợ ứng viên hủy nhận tin bất cứ lúc nào, và bảo mật giấy tờ nhạy cảm (CCCD, tài khoản ngân hàng) khi chuẩn bị nhận việc.
+
+---
+
+## 2. Giao diện thực tế
+
+### Cổng tuyển dụng dành cho ứng viên (Career Site)
+Ứng viên xem rõ lộ trình 4 bước, lọc tìm việc làm theo phòng ban/địa điểm/hình thức làm việc, nộp CV trong 3 bước gọn nhẹ và tra cứu trạng thái hồ sơ trực tuyến.
 
 ![Career Site](docs/images/career-site.png)
 
-### ATS Dashboard — Tổng quan Tuyển dụng (Dark & Light Mode)
-Bảng điều khiển thời gian thực theo chuẩn Power BI: theo dõi KPI (Ứng viên mới 7 ngày, Đang phỏng vấn, Thời gian tuyển trung bình), biểu đồ xu hướng theo ngày, danh sách việc cần xử lý quá hạn SLA và bảng ứng viên gần đây, hỗ trợ `⌘K` Command Palette.
+### Bảng điều khiển Tổng quan (Dashboard)
+Giúp bộ phận nhân sự và lãnh đạo nắm bắt tức thì tình hình tuyển dụng: số lượng ứng viên mới, số người đang phỏng vấn, thời gian tuyển trung bình, biểu đồ xu hướng theo ngày và danh sách các việc cần xử lý gấp. Giao diện mặc định ở chế độ sáng (Light Mode) và có nút chuyển sang chế độ tối khi làm việc buổi tối.
 
 ![Dashboard Overview](docs/images/dashboard-overview.png)
 
-### Pipeline Kanban — Vận hành Phễu Tuyển dụng
-Kéo-thả ứng viên qua 7 giai đoạn (`Mới nộp` → `Sàng lọc` → `Phỏng vấn V1/V2` → `Offer` → `Đã tuyển` / `Từ chối`), hiển thị điểm AI Match Score, cảnh báo SLA, ngăn kéo xem nhanh CV và kiểm soát quy trình chặt chẽ.
+### Bảng quy trình ứng viên (Kanban)
+Theo dõi trực quan từng ứng viên đi qua 7 bước (`Mới nộp` → `Sàng lọc` → `Phỏng vấn V1/V2` → `Offer` → `Đã tuyển` / `Từ chối`), kèm điểm mức độ phù hợp, cảnh báo hồ sơ chờ lâu và khung xem nhanh CV.
 
 ![Kanban Pipeline](docs/images/dashboard-kanban.png)
 
 ---
 
-## 3. Kiến trúc Monorepo & Công nghệ
+## 3. Các phân hệ (Module) chính
 
-```text
-.
-├─ apps/
-│  ├─ api/           # Backend Fastify + TypeScript + Prisma (SQLite) — http://localhost:4000
-│  ├─ career-site/   # Career Portal Next.js 15 (App Router) + Tailwind — http://localhost:3000
-│  └─ dashboard/     # ATS Dashboard React 19 + Vite + Tailwind + Recharts — http://localhost:5173
-├─ packages/
-│  └─ types/         # Zod schemas, RBAC & Kanban transition rules dùng chung (@talentvision/types)
-├─ docs/images/      # Ảnh minh họa tính năng cho README
-└─ tests/
-   └─ e2e-verify.mjs # Bộ kiểm thử End-to-End tự động
-```
-
-### Biến môi trường
-Các tệp mẫu đã được cấu hình sẵn trong repo (không commit file `.env` thật):
-- `apps/api/.env.example`: `DATABASE_URL`, `PORT`, `JWT_SECRET`, `ENCRYPTION_KEY`
-- `apps/career-site/.env.example`: `NEXT_PUBLIC_API_URL` (mặc định `/api` qua Next.js rewrites)
-- `apps/dashboard/.env.example`: `VITE_API_URL` (mặc định `/api` qua Vite proxy)
+1. **Cổng thông tin Tuyển dụng (Career Site):** Đăng tải tin tuyển dụng, giới thiệu văn hóa công ty, hỏi đáp, nộp CV nhanh, tạo đường dẫn giới thiệu nội bộ cho nhân viên (Referral) và cổng tra cứu tiến độ cho ứng viên.
+2. **Đề xuất & Quản lý Vị trí Tuyển dụng:** Trưởng bộ phận tạo đề xuất tuyển mới kèm định biên và khung lương; Ban lãnh đạo duyệt trực tuyến; HR soạn thảo mô tả công việc và phân tích tiêu chí đánh giá ứng viên.
+3. **Vận hành Phễu Ứng viên (Kanban):** Kéo-thả chuyển vòng tuyển dụng, tóm tắt điểm mạnh/điểm yếu của ứng viên, thao tác hàng loạt và ghi nhận lý do từ chối chuẩn hóa.
+4. **Đặt lịch Phỏng vấn & Phiếu đánh giá (Scorecard):** Chọn khung giờ rảnh của hội đồng, cảnh báo trùng lịch, gửi thư mời lịch họp và chấm điểm theo tiêu chí chuẩn hóa.
+5. **Quản lý Offer & Hội nhập (Pre-boarding):** Soạn thư mời nhận việc theo mẫu, kiểm soát khung lương, gửi đường dẫn bảo mật để ứng viên xác nhận nhận việc, nộp giấy tờ cá nhân và theo dõi danh sách chuẩn bị cho ngày đầu đi làm.
+6. **Kho ứng viên tiềm năng (Talent Pool):** Lưu trữ và gắn nhãn các ứng viên phù hợp cho những đợt tuyển sau, gợi ý ứng viên cũ khi mở vị trí mới và gửi chiến dịch chăm sóc đúng đối tượng đã đồng ý nhận tin.
+7. **Báo cáo & Phân tích Tuyển dụng:** Thống kê tỷ lệ chuyển đổi qua từng vòng, hiệu quả từng kênh tuyển dụng, tỷ lệ chấp nhận Offer và xuất báo cáo phục vụ họp giao ban.
 
 ---
 
-## 4. Hướng dẫn cài đặt & chạy Local (Windows PowerShell)
+## 4. Ai sử dụng hệ thống này?
 
-> **Lưu ý trên Windows:** PowerShell mặc định chặn `npm.ps1`, hãy dùng `npm.cmd` và `npx.cmd`.
-
-### Bước 1: Tạo file `.env` & Cài đặt dependencies
-```powershell
-Copy-Item apps/api/.env.example apps/api/.env
-npm.cmd install
-```
-
-### Bước 2: Khởi tạo & Seed dữ liệu mẫu (SQLite)
-```powershell
-npm.cmd --workspace=apps/api run db:push
-npm.cmd --workspace=apps/api run db:seed
-```
-
-### Bước 3: Khởi động 3 dịch vụ (mở 3 terminal)
-```powershell
-# Terminal 1 — Backend API (port 4000)
-npm.cmd --workspace=apps/api run dev
-
-# Terminal 2 — Career Site (port 3000)
-npm.cmd --workspace=apps/career-site run dev
-
-# Terminal 3 — ATS Dashboard (port 5173)
-npm.cmd --workspace=apps/dashboard run dev
-```
-
-### Kiểm tra Typecheck, Build & End-to-End
-```powershell
-npm.cmd run typecheck
-npm.cmd run build
-
-# Khi cả 3 server đang chạy:
-node tests/e2e-verify.mjs
-```
-
----
-
-## 5. Tài khoản Demo (Mật khẩu chung: `Password123!`)
-
-| Email | Vai trò (`Role`) | Phạm vi quyền |
-| :--- | :--- | :--- |
-| `admin@talentvision.vn` | `ADMIN` | Toàn quyền cấu hình hệ thống, RBAC, Audit Log, giải mã PII, Reset dữ liệu mẫu |
-| `recruiter@talentvision.vn` | `RECRUITER` | Quản lý Job & JD, Kanban, lịch phỏng vấn, Offer, Pre-boarding, Talent Pool, CMS |
-| `hm.tech@talentvision.vn` | `HIRING_MANAGER` | Đề xuất, Kanban, báo cáo thuộc phòng **Kỹ thuật** |
-| `hm.biz@talentvision.vn` | `HIRING_MANAGER` | Đề xuất, Kanban, báo cáo thuộc phòng **Kinh doanh** |
-| `interviewer@talentvision.vn` | `INTERVIEWER` | Xem lịch phỏng vấn được phân công, câu hỏi gợi ý & nộp Scorecard |
-| `leader@talentvision.vn` | `LEADERSHIP` | Phê duyệt Requisition/Offer (kể cả vượt khung lương), xem báo cáo toàn công ty |
-
-## 6. Liên kết nhanh khi chạy Local
-- **Career Site:** `http://localhost:3000/`
-- **Tra cứu hồ sơ ứng viên:** `http://localhost:3000/track` (Mã mẫu: `APP-2026-0001`)
-- **Phản hồi Offer:** `http://localhost:3000/offer/offer-demo-token-001`
-- **Cổng Pre-boarding:** `http://localhost:3000/preboarding/preboard-demo-token-001`
-- **ATS Dashboard:** `http://localhost:5173/`
+- **Ứng viên:** Tìm việc, nộp hồ sơ, theo dõi kết quả, phản hồi Offer và nộp giấy tờ nhận việc.
+- **Chuyên viên tuyển dụng (HR / Recruiter):** Điều phối toàn bộ quy trình từ đăng tin, lọc hồ sơ, đặt lịch, gửi Offer đến chuẩn bị hội nhập.
+- **Trưởng bộ phận (Hiring Manager):** Gửi đề xuất tuyển dụng, xem hồ sơ thuộc phòng ban mình và tham gia đánh giá chuyên môn.
+- **Người phỏng vấn (Interviewer):** Xem lịch hẹn, tham khảo câu hỏi gợi ý và chấm điểm độc lập.
+- **Ban lãnh đạo & C&B:** Phê duyệt đề xuất nhân sự, duyệt các Offer đặc biệt và theo dõi bức tranh tuyển dụng toàn công ty.
