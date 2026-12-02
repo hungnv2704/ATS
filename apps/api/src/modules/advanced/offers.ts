@@ -150,6 +150,13 @@ export async function registerOfferRoutes(app: FastifyInstance) {
         return reply.status(404).send({ message: 'Không tìm thấy hồ sơ ứng viên.', code: 'NOT_FOUND' });
       }
 
+      if (application.stage !== 'OFFER') {
+        return reply.status(400).send({
+          code: 'STAGE_NOT_OFFER',
+          message: `Chỉ có thể tạo Offer cho ứng viên đang ở giai đoạn Offer trên bảng Kanban (hiện tại: ${application.stage}).`,
+        });
+      }
+
       const baseSalary = Math.max(0, Number(body.baseSalary) || 30_000_000);
       const allowance = Math.max(0, Number(body.allowance) || 0);
       const bonus = Math.max(0, Number(body.bonus) || 0);

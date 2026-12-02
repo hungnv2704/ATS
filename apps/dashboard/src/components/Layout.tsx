@@ -43,14 +43,14 @@ interface NavItem {
 
 const PRIMARY: NavItem[] = [
   { to: '/', label: 'Tổng quan', icon: LayoutDashboard, keywords: 'overview dashboard kpi' },
-  { to: '/jobs', label: 'Tin tuyển dụng', icon: Briefcase, keywords: 'jobs jd' },
+  { to: '/requisitions', label: 'Đề xuất', icon: ClipboardList, keywords: 'requisition approval' },
+  { to: '/jobs', label: 'Tin tuyển', icon: Briefcase, keywords: 'jobs jd' },
   { to: '/candidates', label: 'Ứng viên', icon: Users, keywords: 'candidates kanban pipeline' },
-  { to: '/interviews', label: 'Lịch phỏng vấn', icon: CalendarClock, keywords: 'interviews scorecard' },
+  { to: '/interviews', label: 'Phỏng vấn', icon: CalendarClock, keywords: 'interviews scorecard' },
+  { to: '/offers', label: 'Offer', icon: FileSignature, keywords: 'offer onboarding preboarding' },
   { to: '/reports', label: 'Báo cáo', icon: BarChart3, keywords: 'reports funnel' },
 ];
 const SECONDARY: NavItem[] = [
-  { to: '/requisitions', label: 'Đề xuất tuyển', icon: ClipboardList, keywords: 'requisition approval' },
-  { to: '/offers', label: 'Offer & Hội nhập', icon: FileSignature, keywords: 'offer onboarding preboarding' },
   { to: '/talent', label: 'Talent Pool', icon: UsersRound, keywords: 'talent pool crm' },
   { to: '/cms', label: 'CMS & Kênh đăng', icon: Globe, keywords: 'cms multiposting' },
   { to: '/settings', label: 'Cài đặt', icon: Settings, keywords: 'settings admin rbac audit' },

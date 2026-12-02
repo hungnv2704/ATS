@@ -1,11 +1,39 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, CheckCircle2, ExternalLink, FilePlus2, GitBranch, Plus, RefreshCw, Send, ShieldCheck, XCircle } from 'lucide-react';
-import { api, errMsg } from '@/lib/api';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  FilePlus2,
+  GitBranch,
+  Link2,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
+import { api, CAREER_SITE_URL, errMsg, resolveAssetUrl } from '@/lib/api';
 import { useAuth, useToast } from '@/lib/providers';
-import { OFFER_STATUS_LABEL, type Application, type Offer, type OfferStatus, type Preboarding, type Requisition } from '@/lib/types';
+import { OFFER_STATUS_LABEL, type Application, type Offer, type OfferStatus, type Preboarding } from '@/lib/types';
 import { can, fmtDate, fmtVnd } from '@/lib/format';
-import { Async, Badge, EmptyState, Field, Modal, PageHeader, ReasonModal, Spinner, Tabs } from '@/components/ui';
+import {
+  Async,
+  Badge,
+  CopyButton,
+  EmptyState,
+  Field,
+  Modal,
+  PageHeader,
+  ReasonModal,
+  SearchableSelect,
+  Spinner,
+  Tabs,
+} from '@/components/ui';
 
 const statusTone: Record<OfferStatus, string> = {
   DRAFT: 'bg-hover text-mute',
@@ -17,6 +45,15 @@ const statusTone: Record<OfferStatus, string> = {
   DECLINED: 'bg-danger-bg text-danger',
   EXPIRED: 'bg-hover text-mute',
 };
+
+const ACTIVE_OFFER_STATUSES: OfferStatus[] = [
+  'DRAFT',
+  'PENDING_APPROVAL',
+  'PENDING_SPECIAL_APPROVAL',
+  'APPROVED',
+  'SENT',
+  'ACCEPTED',
+];
 
 export default function Offers() {
   const [tab, setTab] = useState<'offers' | 'preboarding'>('offers');
@@ -43,12 +80,25 @@ function OffersTab() {
   const { user } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const prefillAppId = params.get('applicationId') ?? '';
+
   const q = useQuery({ queryKey: ['offers'], queryFn: () => api.list<Offer>('/offers') });
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(!!prefillAppId);
+  const [reviseTarget, setReviseTarget] = useState<Offer | null>(null);
   const [rejectTarget, setRejectTarget] = useState<Offer | null>(null);
   const [preview, setPreview] = useState<Offer | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('');
 
-  const refresh = () => void qc.invalidateQueries({ queryKey: ['offers'] });
+  useEffect(() => {
+    if (prefillAppId) setCreateOpen(true);
+  }, [prefillAppId]);
+
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['offers'] });
+    void qc.invalidateQueries({ queryKey: ['applications'] });
+  };
 
   const actMut = useMutation({
     mutationFn: (v: { id: string; path: string; body?: unknown }) => api.post(`/offers/${v.id}/${v.path}`, v.body),
@@ -60,18 +110,60 @@ function OffersTab() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
+  const filtered = useMemo(() => {
+    const raw = q.data ?? [];
+    const s = search.trim().toLowerCase();
+    return raw.filter((o) => {
+      if (statusFilter && o.status !== statusFilter) return false;
+      if (s && !`${o.candidateName ?? ''} ${o.jobTitle ?? ''}`.toLowerCase().includes(s)) return false;
+      return true;
+    });
+  }, [q.data, search, statusFilter]);
+
+  const closeCreate = () => {
+    setCreateOpen(false);
+    if (prefillAppId) {
+      params.delete('applicationId');
+      setParams(params);
+    }
+  };
+
+  const previewUrl = preview ? `${CAREER_SITE_URL}/offer/${preview.secretToken ?? preview.id}` : '';
+
   return (
     <div>
-      {can.manageOffers(user?.role) && (
-        <div className="mb-4 flex justify-end">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            className="input w-56"
+            placeholder="Tìm ứng viên / vị trí…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            className="input w-48"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Lọc trạng thái Offer"
+          >
+            <option value="">Tất cả trạng thái</option>
+            {(Object.keys(OFFER_STATUS_LABEL) as OfferStatus[]).map((st) => (
+              <option key={st} value={st}>
+                {OFFER_STATUS_LABEL[st]}
+              </option>
+            ))}
+          </select>
+        </div>
+        {can.manageOffers(user?.role) && (
           <button className="btn-primary" onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" /> Tạo Offer mới
           </button>
-        </div>
-      )}
+        )}
+      </div>
+
       <div className="card overflow-hidden">
-        <Async q={q} isEmpty={(l) => l.length === 0} empty={<EmptyState title="Chưa có Offer nào" />}>
-          {(list) => (
+        <Async q={q} isEmpty={() => filtered.length === 0} empty={<EmptyState title="Không có Offer phù hợp" />}>
+          {() => (
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
@@ -86,11 +178,17 @@ function OffersTab() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {list.map((o) => (
+                  {filtered.map((o) => (
                     <tr key={o.id} className="hover:bg-hover">
                       <td className="td">
                         <p className="font-medium">{o.candidateName ?? 'Ứng viên'}</p>
                         <p className="text-xs text-mute">{o.jobTitle ?? '—'}</p>
+                        {(o.negotiationNote || o.declineReason) && (
+                          <p className="mt-1 inline-flex items-center gap-1 rounded bg-warn-bg px-2 py-0.5 text-[11px] text-warn">
+                            <MessageSquare className="h-3 w-3 shrink-0" />
+                            {o.negotiationNote || o.declineReason}
+                          </p>
+                        )}
                       </td>
                       <td className="td num text-xs">v{o.version ?? 1}.0</td>
                       <td className="td num">
@@ -135,7 +233,11 @@ function OffersTab() {
                             </button>
                           )}
                           {(o.status === 'SENT' || o.status === 'DECLINED') && can.manageOffers(user?.role) && (
-                            <button className="btn-ghost btn-sm" onClick={() => actMut.mutate({ id: o.id, path: 'revise' })} title="Tạo phiên bản v+1 đàm phán">
+                            <button
+                              className="btn-ghost btn-sm"
+                              onClick={() => setReviseTarget(o)}
+                              title="Chỉnh sửa đãi ngộ & tạo phiên bản v+1"
+                            >
                               <GitBranch className="h-3.5 w-3.5" /> Tạo v{(o.version ?? 1) + 1}.0
                             </button>
                           )}
@@ -152,25 +254,52 @@ function OffersTab() {
 
       <CreateOfferModal
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
+        prefillAppId={prefillAppId}
+        existingOffers={q.data ?? []}
+        onClose={closeCreate}
         onCreated={() => {
-          setCreateOpen(false);
+          closeCreate();
           refresh();
         }}
       />
 
+      {reviseTarget && (
+        <ReviseOfferModal
+          offer={reviseTarget}
+          onClose={() => setReviseTarget(null)}
+          onSaved={() => {
+            setReviseTarget(null);
+            refresh();
+          }}
+        />
+      )}
+
       <Modal open={!!preview} onClose={() => setPreview(null)} title="Liên kết Offer bảo mật cho ứng viên">
         {preview && (
           <div className="space-y-3 text-sm">
-            <p className="text-xs text-mute">Ứng viên mở liên kết định danh độc nhất này trên Career Portal để Chấp nhận / Từ chối / Đề xuất thương lượng:</p>
-            <div className="num rounded-lg border border-line bg-bg p-3 text-xs break-all">
-              {`${((import.meta.env.VITE_CAREER_SITE_URL as string | undefined) || 'http://localhost:3000').replace(/\/$/, '')}/offer/${preview.secretToken ?? preview.id}`}
+            <p className="text-xs text-mute">
+              Ứng viên mở liên kết định danh độc nhất này trên Career Portal để Chấp nhận / Từ chối / Đề xuất thương lượng:
+            </p>
+            <div className="num rounded-lg border border-line bg-bg p-3 text-xs break-all">{previewUrl}</div>
+            <div className="flex flex-wrap gap-2">
+              <CopyButton text={previewUrl} label="Sao chép liên kết" className="border border-line" />
+              <a href={previewUrl} target="_blank" rel="noreferrer" className="btn-primary btn-sm">
+                <ExternalLink className="h-3.5 w-3.5" /> Mở trang ứng viên
+              </a>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div>Lương cơ bản: <b className="num">{fmtVnd(preview.baseSalary)}</b></div>
-              <div>Phụ cấp: <b className="num">{fmtVnd(preview.allowance ?? 0)}</b></div>
-              <div>Thưởng: <b className="num">{fmtVnd(preview.bonus ?? 0)}</b></div>
-              <div>Phiên bản: <b className="num">v{preview.version ?? 1}.0</b></div>
+            <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 text-xs">
+              <div>
+                Lương cơ bản: <b className="num">{fmtVnd(preview.baseSalary)}</b>
+              </div>
+              <div>
+                Phụ cấp: <b className="num">{fmtVnd(preview.allowance ?? 0)}</b>
+              </div>
+              <div>
+                Thưởng: <b className="num">{fmtVnd(preview.bonus ?? 0)}</b>
+              </div>
+              <div>
+                Phiên bản: <b className="num">v{preview.version ?? 1}.0</b>
+              </div>
             </div>
           </div>
         )}
@@ -189,13 +318,39 @@ function OffersTab() {
   );
 }
 
-function CreateOfferModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
+function CreateOfferModal({
+  open,
+  prefillAppId,
+  existingOffers,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  prefillAppId: string;
+  existingOffers: Offer[];
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const nav = useNavigate();
   const toast = useToast();
-  const apps = useQuery({ queryKey: ['applications', ''], queryFn: () => api.list<Application>('/applications'), enabled: open });
-  const reqs = useQuery({ queryKey: ['requisitions'], queryFn: () => api.list<Requisition>('/requisitions'), enabled: open });
-  const budgetCeiling = Math.max(35_000_000, ...(reqs.data ?? []).map((r) => r.maxSalary ?? 0));
+  const apps = useQuery({
+    queryKey: ['applications', 'stage=OFFER'],
+    queryFn: () => api.list<Application>('/applications', { stage: 'OFFER' }),
+    enabled: open,
+  });
 
-  const [applicationId, setApplicationId] = useState('');
+  const activeOfferAppIds = useMemo(
+    () => new Set(existingOffers.filter((o) => ACTIVE_OFFER_STATUSES.includes(o.status) && o.applicationId).map((o) => o.applicationId!)),
+    [existingOffers],
+  );
+
+  const offerStageApps = apps.data ?? [];
+  const eligibleApps = useMemo(
+    () => offerStageApps.filter((a) => !activeOfferAppIds.has(a.id)),
+    [offerStageApps, activeOfferAppIds],
+  );
+
+  const [applicationId, setApplicationId] = useState(prefillAppId);
   const [baseSalary, setBaseSalary] = useState(32_000_000);
   const [allowance, setAllowance] = useState(2_000_000);
   const [bonus, setBonus] = useState(5_000_000);
@@ -204,12 +359,38 @@ function CreateOfferModal({ open, onClose, onCreated }: { open: boolean; onClose
   const [startDate, setStartDate] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
 
-  const overBudget = baseSalary > budgetCeiling;
+  useEffect(() => {
+    if (!open) return;
+    if (prefillAppId && eligibleApps.some((a) => a.id === prefillAppId)) {
+      setApplicationId(prefillAppId);
+    } else if (!applicationId || !eligibleApps.some((a) => a.id === applicationId)) {
+      setApplicationId(eligibleApps[0]?.id ?? '');
+    }
+  }, [open, prefillAppId, eligibleApps, applicationId]);
+
+  const selectedApp = offerStageApps.find((a) => a.id === applicationId);
+  const budgetCeiling = selectedApp?.job.requisitionMaxSalary ?? selectedApp?.job.salaryMax ?? null;
+  const overBudget = budgetCeiling !== null && baseSalary > budgetCeiling;
+
+  const options = useMemo(
+    () =>
+      offerStageApps.map((a) => {
+        const hasActive = activeOfferAppIds.has(a.id);
+        return {
+          value: a.id,
+          label: `${a.candidate.fullName} — ${a.job.title}`,
+          sublabel: a.candidate.email,
+          badge: hasActive ? 'Đã có Offer (dùng Tạo v2.0)' : 'Chờ soạn Offer',
+          disabled: hasActive,
+        };
+      }),
+    [offerStageApps, activeOfferAppIds],
+  );
 
   const mut = useMutation({
     mutationFn: () =>
       api.post('/offers', {
-        applicationId: applicationId || apps.data?.[0]?.id,
+        applicationId,
         baseSalary,
         allowance,
         bonus,
@@ -225,6 +406,8 @@ function CreateOfferModal({ open, onClose, onCreated }: { open: boolean; onClose
     onError: (e) => toast.error(errMsg(e)),
   });
 
+  const noEligible = !apps.isLoading && eligibleApps.length === 0;
+
   return (
     <Modal
       open={open}
@@ -235,36 +418,156 @@ function CreateOfferModal({ open, onClose, onCreated }: { open: boolean; onClose
           <button className="btn-ghost" onClick={onClose}>
             Hủy
           </button>
-          <button className="btn-primary" disabled={mut.isPending} onClick={() => mut.mutate()}>
+          <button className="btn-primary" disabled={mut.isPending || !applicationId || noEligible} onClick={() => mut.mutate()}>
             {mut.isPending && <Spinner />} Lưu Offer
           </button>
         </>
       }
     >
       <div className="space-y-3">
-        {overBudget && (
-          <div className="alert-box flex items-start gap-2" role="alert">
+        {noEligible ? (
+          <EmptyState
+            title="Chưa có ứng viên mới ở giai đoạn Offer"
+            hint="Chỉ ứng viên đã được chuyển sang cột Offer trên bảng Kanban (và chưa có Offer đang hiệu lực) mới xuất hiện tại đây."
+            action={
+              <button
+                type="button"
+                className="btn-primary btn-sm mt-2"
+                onClick={() => {
+                  onClose();
+                  nav('/candidates');
+                }}
+              >
+                Mở bảng Kanban <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            }
+          />
+        ) : (
+          <>
+            {overBudget && budgetCeiling !== null && (
+              <div className="alert-box flex items-start gap-2" role="alert">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+                <div className="text-xs">
+                  <p className="font-semibold">Cảnh báo vượt trần ngân sách của vị trí {selectedApp?.job.title}</p>
+                  <p>
+                    Mức lương đề xuất ({fmtVnd(baseSalary)}) vượt khung tối đa đã duyệt ({fmtVnd(budgetCeiling)}). Khi trình duyệt, hệ thống sẽ tự động kích
+                    hoạt luồng <b>Phê duyệt đặc biệt</b>.
+                  </p>
+                </div>
+              </div>
+            )}
+            <Field
+              label="Ứng viên ở giai đoạn Offer *"
+              hint={budgetCeiling ? `Trần lương duyệt của vị trí này: ${fmtVnd(budgetCeiling)}` : 'Chỉ hiển thị ứng viên đang ở cột Offer trên Kanban'}
+            >
+              <SearchableSelect
+                options={options}
+                value={applicationId}
+                onChange={setApplicationId}
+                placeholder="Chọn ứng viên ở vòng Offer…"
+                searchPlaceholder="Gõ tên, email hoặc vị trí…"
+              />
+            </Field>
+            <div className="grid grid-cols-3 gap-3">
+              <Field label="Lương chính thức (VNĐ)">
+                <input className="input num" type="number" step={1_000_000} value={baseSalary} onChange={(e) => setBaseSalary(+e.target.value)} />
+              </Field>
+              <Field label="Phụ cấp (VNĐ)">
+                <input className="input num" type="number" step={500_000} value={allowance} onChange={(e) => setAllowance(+e.target.value)} />
+              </Field>
+              <Field label="Thưởng (VNĐ)">
+                <input className="input num" type="number" step={1_000_000} value={bonus} onChange={(e) => setBonus(+e.target.value)} />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Số tháng thử việc">
+                <input className="input num" type="number" min={1} max={6} value={probationMonths} onChange={(e) => setProbationMonths(+e.target.value)} />
+              </Field>
+              <Field label="Hưởng lương thử việc (%)">
+                <input className="input num" type="number" min={85} max={100} value={probationRate} onChange={(e) => setProbationRate(+e.target.value)} />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Ngày bắt đầu đi làm">
+                <input className="input" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+              </Field>
+              <Field label="Thời hạn phản hồi Offer">
+                <input className="input" type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+              </Field>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function ReviseOfferModal({ offer, onClose, onSaved }: { offer: Offer; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const [baseSalary, setBaseSalary] = useState(offer.baseSalary);
+  const [allowance, setAllowance] = useState(offer.allowance ?? 0);
+  const [bonus, setBonus] = useState(offer.bonus ?? 0);
+  const [probationMonths, setProbationMonths] = useState(offer.probationMonths ?? 2);
+  const [probationRate, setProbationRate] = useState(offer.probationRate ?? 85);
+  const [startDate, setStartDate] = useState(offer.startDate?.slice(0, 10) ?? '');
+  const [expiresAt, setExpiresAt] = useState('');
+  const [note, setNote] = useState('');
+
+  const overBudget = offer.budgetMax !== undefined && baseSalary > offer.budgetMax;
+
+  const mut = useMutation({
+    mutationFn: () =>
+      api.post(`/offers/${offer.id}/revise`, {
+        baseSalary,
+        allowance,
+        bonus,
+        probationMonths,
+        probationRate,
+        startDate: startDate ? new Date(startDate).toISOString() : undefined,
+        expiresAt: expiresAt ? new Date(expiresAt).toISOString() : undefined,
+        note: note.trim() || undefined,
+      }),
+    onSuccess: () => {
+      toast.success(`Đã tạo phiên bản Offer v${(offer.version ?? 1) + 1}.0`);
+      onSaved();
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Đàm phán lại · Tạo Offer v${(offer.version ?? 1) + 1}.0 cho ${offer.candidateName ?? ''}`}
+      footer={
+        <>
+          <button className="btn-ghost" onClick={onClose}>
+            Hủy
+          </button>
+          <button className="btn-primary" disabled={mut.isPending} onClick={() => mut.mutate()}>
+            {mut.isPending && <Spinner />} Lưu Offer v{(offer.version ?? 1) + 1}.0
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {(offer.negotiationNote || offer.declineReason) && (
+          <div className="warn-box text-xs">
+            <p className="font-semibold">Phản hồi từ ứng viên (v{offer.version}.0)</p>
+            <p className="mt-0.5">{offer.negotiationNote || offer.declineReason}</p>
+          </div>
+        )}
+        {overBudget && offer.budgetMax !== undefined && (
+          <div className="alert-box flex items-start gap-2 text-xs" role="alert">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
-            <div className="text-xs">
-              <p className="font-semibold">Cảnh báo vượt trần ngân sách</p>
-              <p>
-                Mức lương đề xuất ({fmtVnd(baseSalary)}) vượt khung tối đa của đề xuất tuyển dụng ({fmtVnd(budgetCeiling)}). Hệ thống sẽ tự động kích hoạt luồng{' '}
-                <b>Phê duyệt đặc biệt</b> gửi tới Giám đốc Nhân sự / C&amp;B Manager.
-              </p>
+            <div>
+              Mức lương mới ({fmtVnd(baseSalary)}) vượt trần ngân sách ({fmtVnd(offer.budgetMax)}). Bản v{(offer.version ?? 1) + 1}.0 sẽ cần{' '}
+              <b>Phê duyệt đặc biệt</b>.
             </div>
           </div>
         )}
-        <Field label="Ứng viên *">
-          <select className="input" value={applicationId || apps.data?.[0]?.id || ''} onChange={(e) => setApplicationId(e.target.value)}>
-            {(apps.data ?? []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.candidate.fullName} — {a.job.title} ({a.stage})
-              </option>
-            ))}
-          </select>
-        </Field>
         <div className="grid grid-cols-3 gap-3">
-          <Field label="Lương chính thức (VNĐ)">
+          <Field label="Lương chính thức mới (VNĐ)">
             <input className="input num" type="number" step={1_000_000} value={baseSalary} onChange={(e) => setBaseSalary(+e.target.value)} />
           </Field>
           <Field label="Phụ cấp (VNĐ)">
@@ -279,17 +582,26 @@ function CreateOfferModal({ open, onClose, onCreated }: { open: boolean; onClose
             <input className="input num" type="number" min={1} max={6} value={probationMonths} onChange={(e) => setProbationMonths(+e.target.value)} />
           </Field>
           <Field label="Hưởng lương thử việc (%)">
-            <input className="input num" type="number" min={70} max={100} value={probationRate} onChange={(e) => setProbationRate(+e.target.value)} />
+            <input className="input num" type="number" min={85} max={100} value={probationRate} onChange={(e) => setProbationRate(+e.target.value)} />
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Ngày bắt đầu đi làm">
             <input className="input" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </Field>
-          <Field label="Thời hạn phản hồi Offer">
+          <Field label="Thời hạn phản hồi mới">
             <input className="input" type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
           </Field>
         </div>
+        <Field label="Ghi chú điều chỉnh (tuỳ chọn)">
+          <textarea
+            className="input"
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="VD: Tăng phụ cấp ăn trưa + điều chỉnh lương theo trao đổi với HM…"
+          />
+        </Field>
       </div>
     </Modal>
   );
@@ -323,6 +635,8 @@ function PreboardingTab() {
     mutationFn: (v: { id: string; items: NonNullable<Preboarding['checklist']> }) => api.patch(`/preboarding/${v.id}/checklist`, { items: v.items }),
     onSuccess: () => refresh(),
   });
+
+  const preboardingUrl = (p: Preboarding) => `${CAREER_SITE_URL}/preboarding/${p.secretToken ?? p.id}`;
 
   return (
     <div className="space-y-4">
@@ -363,6 +677,7 @@ function PreboardingTab() {
                       </td>
                       <td className="td text-right">
                         <div className="inline-flex flex-wrap justify-end gap-1.5">
+                          <CopyButton text={preboardingUrl(p)} label="Link nộp hồ sơ" />
                           <button className="btn-ghost btn-sm" onClick={() => setSelected(p)}>
                             <ShieldCheck className="h-3.5 w-3.5" /> Đối chiếu & Checklist
                           </button>
@@ -392,25 +707,63 @@ function PreboardingTab() {
         </Async>
       </div>
 
-      <Modal open={!!selected} onClose={() => setSelected(null)} title={`Đối chiếu giấy tờ & Checklist Onboarding · ${selected?.candidateName ?? ''}`} width="max-w-2xl">
+      <Modal
+        open={!!selected}
+        onClose={() => setSelected(null)}
+        title={`Đối chiếu giấy tờ & Checklist Onboarding · ${selected?.candidateName ?? ''}`}
+        width="max-w-2xl"
+      >
         {selected && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-bg px-3.5 py-2.5 text-xs">
+              <span className="flex items-center gap-1.5 truncate text-mute">
+                <Link2 className="h-3.5 w-3.5 shrink-0 text-accent" />
+                <span className="num truncate">{preboardingUrl(selected)}</span>
+              </span>
+              <div className="flex items-center gap-1.5">
+                <CopyButton text={preboardingUrl(selected)} label="Sao chép" />
+                <a href={preboardingUrl(selected)} target="_blank" rel="noreferrer" className="btn-ghost btn-sm">
+                  <ExternalLink className="h-3.5 w-3.5" /> Mở
+                </a>
+              </div>
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-line bg-bg p-3.5 text-xs">
                 <p className="mb-2 font-semibold text-accent">Thông tin khai báo (Mã hóa AES-256)</p>
-                <p>CCCD: <span className="num">{selected.identity?.cccdNumber ?? '001099******'}</span></p>
-                <p>Ngân hàng: {selected.identity?.bankName ?? 'Vietcombank'} · <span className="num">{selected.identity?.bankAccount ?? '****8899'}</span></p>
-                <p>Mã số thuế: <span className="num">{selected.identity?.taxCode ?? '8432******'}</span></p>
+                <p>
+                  CCCD: <span className="num">{selected.identity?.cccdNumber ?? '001099******'}</span>
+                </p>
+                <p>
+                  Ngân hàng: {selected.identity?.bankName ?? 'Vietcombank'} ·{' '}
+                  <span className="num">{selected.identity?.bankAccount ?? '****8899'}</span>
+                </p>
+                <p>
+                  Mã số thuế: <span className="num">{selected.identity?.taxCode ?? '8432******'}</span>
+                </p>
               </div>
               <div className="rounded-xl border border-line bg-bg p-3.5 text-xs">
                 <p className="mb-2 font-semibold text-accent">Tài liệu đính kèm</p>
-                {(selected.docs ?? [
-                  { type: 'CCCD mặt trước/sau', fileName: 'cccd_verified.pdf' },
-                  { type: 'Bằng cấp & Chứng chỉ', fileName: 'degree.pdf' },
-                ]).map((d, i) => (
-                  <div key={i} className="flex items-center justify-between py-1">
+                {(
+                  selected.docs ?? [
+                    { type: 'CCCD mặt trước/sau', fileName: 'cccd_verified.pdf', url: '/uploads/sample/cccd_verified.pdf' },
+                    { type: 'Bằng cấp & Chứng chỉ', fileName: 'degree.pdf', url: '/uploads/sample/degree.pdf' },
+                  ]
+                ).map((d, i) => (
+                  <div key={i} className="flex items-center justify-between gap-2 py-1">
                     <span>{d.type}</span>
-                    <span className="num text-mute">{d.fileName}</span>
+                    {d.url ? (
+                      <a
+                        href={resolveAssetUrl(d.url)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="num text-accent hover:underline"
+                      >
+                        {d.fileName} ↗
+                      </a>
+                    ) : (
+                      <span className="num text-mute">{d.fileName}</span>
+                    )}
                   </div>
                 ))}
               </div>

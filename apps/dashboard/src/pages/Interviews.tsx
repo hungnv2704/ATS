@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Calendar, ClipboardCheck, Download, Lock, Plus, Sparkles, Unlock, Video } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Calendar, ClipboardCheck, Download, Lock, Plus, Sparkles, Unlock, Video } from 'lucide-react';
 import { api, errMsg } from '@/lib/api';
 import { useUsers } from '@/lib/hooks';
 import { useAuth, useToast } from '@/lib/providers';
-import type { Application, Evaluation, Interview } from '@/lib/types';
+import { STAGE_LABEL, type Application, type Evaluation, type Interview } from '@/lib/types';
 import { can, fmtDateTime, fmtTime, toLocalInput } from '@/lib/format';
-import { Async, Badge, EmptyState, Field, Modal, PageHeader, ReasonModal, Spinner, cx } from '@/components/ui';
+import { Async, Badge, EmptyState, Field, Modal, PageHeader, ReasonModal, SearchableSelect, Spinner, cx } from '@/components/ui';
 
 const CRITERIA = [
   { key: 'technical', label: 'Kiến thức chuyên môn' },
@@ -27,6 +27,20 @@ export default function Interviews() {
   const [scheduleOpen, setScheduleOpen] = useState(!!prefillAppId);
   const [active, setActive] = useState<Interview | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Interview | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+
+  const filtered = useMemo(() => {
+    const raw = q.data ?? [];
+    const s = search.trim().toLowerCase();
+    return raw.filter((it) => {
+      if (statusFilter && it.status !== statusFilter) return false;
+      if (s && !`${it.candidateName ?? it.candidate?.fullName ?? ''} ${it.jobTitle ?? it.job?.title ?? ''} ${it.roundName}`.toLowerCase().includes(s)) {
+        return false;
+      }
+      return true;
+    });
+  }, [q.data, search, statusFilter]);
 
   useEffect(() => {
     if (prefillAppId) setScheduleOpen(true);
@@ -80,17 +94,37 @@ export default function Interviews() {
         title="Lịch phỏng vấn & Đánh giá"
         subtitle="Kiểm tra xung đột lịch tự động, gợi ý câu hỏi phỏng vấn và khóa phiếu đánh giá sau khi nộp"
         actions={
-          can.scheduleInterview(user?.role) && (
-            <button className="btn-primary" onClick={() => setScheduleOpen(true)}>
-              <Plus className="h-4 w-4" /> Đặt lịch phỏng vấn
-            </button>
-          )
+          <>
+            <input
+              className="input w-48"
+              placeholder="Tìm ứng viên / vị trí…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <select
+              className="input w-40"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Lọc trạng thái lịch"
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="SCHEDULED">Đã đặt lịch</option>
+              <option value="RESCHEDULED">Đã đổi lịch</option>
+              <option value="COMPLETED">Đã hoàn thành</option>
+              <option value="CANCELLED">Đã hủy</option>
+            </select>
+            {can.scheduleInterview(user?.role) && (
+              <button className="btn-primary" onClick={() => setScheduleOpen(true)}>
+                <Plus className="h-4 w-4" /> Đặt lịch phỏng vấn
+              </button>
+            )}
+          </>
         }
       />
 
       <div className="card overflow-hidden">
-        <Async q={q} isEmpty={(l) => l.length === 0} empty={<EmptyState title="Chưa có lịch phỏng vấn" />}>
-          {(list) => (
+        <Async q={q} isEmpty={() => filtered.length === 0} empty={<EmptyState title="Không có lịch phỏng vấn phù hợp" />}>
+          {() => (
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
@@ -105,7 +139,7 @@ export default function Interviews() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {list.map((it) => (
+                  {filtered.map((it) => (
                     <tr key={it.id} className="hover:bg-hover">
                       <td className="td">
                         <p className="font-medium">{it.candidateName ?? it.candidate?.fullName ?? 'Ứng viên'}</p>
@@ -210,10 +244,20 @@ function ScheduleModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const nav = useNavigate();
   const toast = useToast();
-  const apps = useQuery({ queryKey: ['applications', ''], queryFn: () => api.list<Application>('/applications'), enabled: open });
+  const apps = useQuery({
+    queryKey: ['applications', 'stage=INTERVIEW_1,INTERVIEW_2,SCREENING'],
+    queryFn: () => api.list<Application>('/applications', { stage: 'INTERVIEW_1,INTERVIEW_2,SCREENING' }),
+    enabled: open,
+  });
   const users = useUsers();
   const interviewers = (users.data ?? []).filter((u) => ['INTERVIEWER', 'HIRING_MANAGER', 'ADMIN'].includes(u.role));
+
+  const sortedApps = useMemo(() => {
+    const rank: Record<string, number> = { INTERVIEW_1: 0, INTERVIEW_2: 1, SCREENING: 2 };
+    return [...(apps.data ?? [])].sort((a, b) => (rank[a.stage] ?? 9) - (rank[b.stage] ?? 9));
+  }, [apps.data]);
 
   const [applicationId, setApplicationId] = useState(prefillAppId);
   const [roundName, setRoundName] = useState('Phỏng vấn Vòng 1');
@@ -225,8 +269,30 @@ function ScheduleModal({
   const [conflicts, setConflicts] = useState<{ interviewerName: string; start: string; end: string }[]>([]);
 
   useEffect(() => {
-    if (prefillAppId) setApplicationId(prefillAppId);
-  }, [prefillAppId]);
+    if (!open) return;
+    if (prefillAppId && sortedApps.some((a) => a.id === prefillAppId)) {
+      setApplicationId(prefillAppId);
+    } else if (!applicationId || !sortedApps.some((a) => a.id === applicationId)) {
+      setApplicationId(sortedApps[0]?.id ?? '');
+    }
+  }, [open, prefillAppId, sortedApps, applicationId]);
+
+  useEffect(() => {
+    const selected = sortedApps.find((a) => a.id === applicationId);
+    if (selected?.stage === 'INTERVIEW_2') setRoundName('Phỏng vấn Vòng 2');
+    else if (selected) setRoundName('Phỏng vấn Vòng 1');
+  }, [applicationId, sortedApps]);
+
+  const appOptions = useMemo(
+    () =>
+      sortedApps.map((a) => ({
+        value: a.id,
+        label: `${a.candidate.fullName} — ${a.job.title}`,
+        sublabel: a.candidate.email,
+        badge: STAGE_LABEL[a.stage],
+      })),
+    [sortedApps],
+  );
 
   // Check interviewer schedule conflict via API or client fallback against existing interviews
   useEffect(() => {
@@ -305,35 +371,54 @@ function ScheduleModal({
           <button className="btn-ghost" onClick={onClose}>
             Hủy
           </button>
-          <button className="btn-primary" disabled={mut.isPending} onClick={() => mut.mutate(true)}>
+          <button className="btn-primary" disabled={mut.isPending || !applicationId} onClick={() => mut.mutate(true)}>
             {mut.isPending && <Spinner />} {conflicts.length > 0 ? 'Xác nhận tiếp tục & gửi lời mời' : 'Gửi lời mời lịch phỏng vấn'}
           </button>
         </>
       }
     >
       <div className="space-y-3">
-        {conflicts.length > 0 && (
-          <div className="warn-box flex items-start gap-2" role="alert">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
-            <div className="text-xs">
-              <p className="font-semibold">Cảnh báo xung đột lịch phỏng vấn</p>
-              {conflicts.map((c, i) => (
-                <p key={i}>
-                  Người phỏng vấn <b>{c.interviewerName}</b> đã có lịch họp khác vào lúc {c.start} – {c.end}. Bạn có muốn chọn khung giờ khác không?
-                </p>
-              ))}
-            </div>
-          </div>
-        )}
-        <Field label="Hồ sơ ứng viên *">
-          <select className="input" value={applicationId || apps.data?.[0]?.id || ''} onChange={(e) => setApplicationId(e.target.value)}>
-            {(apps.data ?? []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.candidate.fullName} — {a.job.title}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {!apps.isLoading && sortedApps.length === 0 ? (
+          <EmptyState
+            title="Chưa có ứng viên ở giai đoạn Sàng lọc / Phỏng vấn"
+            hint="Hãy chuyển ứng viên sang Sàng lọc hoặc Phỏng vấn V1/V2 trên bảng Kanban trước khi đặt lịch."
+            action={
+              <button
+                type="button"
+                className="btn-primary btn-sm mt-2"
+                onClick={() => {
+                  onClose();
+                  nav('/candidates');
+                }}
+              >
+                Mở bảng Kanban <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            }
+          />
+        ) : (
+          <>
+            {conflicts.length > 0 && (
+              <div className="warn-box flex items-start gap-2" role="alert">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
+                <div className="text-xs">
+                  <p className="font-semibold">Cảnh báo xung đột lịch phỏng vấn</p>
+                  {conflicts.map((c, i) => (
+                    <p key={i}>
+                      Người phỏng vấn <b>{c.interviewerName}</b> đã có lịch họp khác vào lúc {c.start} – {c.end}. Bạn có muốn chọn khung giờ khác không?
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
+            <Field label="Hồ sơ ứng viên *" hint="Chỉ hiển thị ứng viên đang ở Sàng lọc, Phỏng vấn V1 hoặc V2">
+              <SearchableSelect
+                options={appOptions}
+                value={applicationId}
+                onChange={setApplicationId}
+                placeholder="Chọn ứng viên cần đặt lịch…"
+                searchPlaceholder="Gõ tên, email hoặc vị trí…"
+              />
+            </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Vòng phỏng vấn">
             <select className="input" value={roundName} onChange={(e) => setRoundName(e.target.value)}>
@@ -365,20 +450,22 @@ function ScheduleModal({
             <input className="input" value={location} onChange={(e) => setLocation(e.target.value)} />
           </Field>
         )}
-        <Field label="Chọn người phỏng vấn (Hiring Manager / Chuyên viên kỹ thuật)">
-          <div className="flex flex-wrap gap-2 pt-1">
-            {interviewers.map((u) => (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => toggleUser(u.id)}
-                className={cx('rounded-lg border px-2.5 py-1 text-xs', picked.includes(u.id) ? 'border-accent bg-accent/15 text-accent' : 'border-line hover:bg-hover')}
-              >
-                {u.name} ({u.role})
-              </button>
-            ))}
-          </div>
-        </Field>
+            <Field label="Chọn người phỏng vấn (Hiring Manager / Chuyên viên kỹ thuật)">
+              <div className="flex flex-wrap gap-2 pt-1">
+                {interviewers.map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => toggleUser(u.id)}
+                    className={cx('rounded-lg border px-2.5 py-1 text-xs', picked.includes(u.id) ? 'border-accent bg-accent/15 text-accent' : 'border-line hover:bg-hover')}
+                  >
+                    {u.name} ({u.role})
+                  </button>
+                ))}
+              </div>
+            </Field>
+          </>
+        )}
       </div>
     </Modal>
   );

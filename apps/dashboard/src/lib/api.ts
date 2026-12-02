@@ -123,3 +123,19 @@ export const api = {
 };
 
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Đã xảy ra lỗi không xác định');
+
+/** Resolve relative /uploads/... URLs against the backend API origin when deployed separately. */
+export function resolveAssetUrl(url?: string | null): string {
+  if (!url) return '';
+  if (/^https?:\/\//i.test(url)) return url;
+  const normalized = url.startsWith('/') ? url : `/${url}`;
+  if (/^https?:\/\//i.test(BASE)) {
+    const origin = BASE.replace(/\/api\/?$/, '').replace(/\/$/, '');
+    return `${origin}${normalized}`;
+  }
+  return normalized;
+}
+
+export const CAREER_SITE_URL = (
+  (import.meta.env.VITE_CAREER_SITE_URL as string | undefined) || 'http://localhost:3000'
+).replace(/\/$/, '');

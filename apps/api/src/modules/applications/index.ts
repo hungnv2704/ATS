@@ -161,7 +161,7 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
       },
       include: {
         candidate: true,
-        job: { include: { department: true, location: true, level: true } },
+        job: { include: { department: true, location: true, level: true, requisition: true } },
         rejectionReason: true,
       },
       orderBy: [{ matchScore: 'desc' }, { createdAt: 'desc' }],
@@ -218,6 +218,9 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
           title: a.job.title,
           departmentId: a.job.departmentId,
           departmentName: a.job.department?.name ?? null,
+          salaryMin: a.job.salaryMin,
+          salaryMax: a.job.salaryMax,
+          requisitionMaxSalary: a.job.requisition?.maxSalary ?? a.job.salaryMax ?? null,
           interviewRounds: a.job.interviewRounds,
         },
       };
@@ -449,6 +452,19 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
           message: transition.message || 'Chuyển vòng không hợp lệ (BR-03/BR-09).',
           code: transition.code || 'INVALID_STAGE_TRANSITION',
         });
+      }
+
+      if (toStage === 'HIRED') {
+        const acceptedOffer = await prisma.offer.findFirst({
+          where: { applicationId: appRecord.id, status: 'ACCEPTED' },
+        });
+        if (!acceptedOffer) {
+          return reply.status(400).send({
+            code: 'OFFER_NOT_ACCEPTED',
+            message:
+              'Chỉ có thể chuyển sang Đã tuyển (HIRED) sau khi ứng viên đã chấp nhận thư mời nhận việc (Offer).',
+          });
+        }
       }
 
       let rejectionReasonName: string | null = null;
@@ -698,6 +714,41 @@ export async function registerApplicationRoutes(app: FastifyInstance) {
         aiSummary,
         cvParseStatus: updated.cvParseStatus,
       });
+    },
+  );
+
+  // 6. POST /api/applications/:id/notes — Append internal HR/HM note
+  app.post(
+    '/api/applications/:id/notes',
+    { preHandler: [requireRole('ADMIN', 'RECRUITER', 'HIRING_MANAGER', 'INTERVIEWER', 'LEADERSHIP')] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const body = (request.body ?? {}) as { content?: string };
+      const content = body.content?.trim();
+      if (!content) {
+        return reply.status(400).send({ message: 'Vui lòng nhập nội dung ghi chú.', code: 'VALIDATION_ERROR' });
+      }
+      const record = await prisma.application.findUnique({ where: { id } });
+      if (!record) {
+        return reply.status(404).send({ message: 'Không tìm thấy hồ sơ ứng tuyển.', code: 'NOT_FOUND' });
+      }
+      const existing = safeJsonParse<
+        Array<{ id: string; content: string; authorId: string; authorName: string; authorRole: string; createdAt: string }>
+      >(record.notesJson, []);
+      const nextNote = {
+        id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        content,
+        authorId: request.user.id,
+        authorName: request.user.name,
+        authorRole: request.user.role,
+        createdAt: new Date().toISOString(),
+      };
+      const notes = [nextNote, ...existing];
+      await prisma.application.update({
+        where: { id },
+        data: { notesJson: JSON.stringify(notes) },
+      });
+      return reply.status(201).send({ note: nextNote, notes });
     },
   );
 }

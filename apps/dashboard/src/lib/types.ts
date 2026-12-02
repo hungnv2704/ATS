@@ -66,7 +66,22 @@ export interface Application {
   updatedAt?: string;
   slaOverdue?: boolean;
   candidate: Candidate;
-  job: { id: string; title: string };
+  job: {
+    id: string;
+    title: string;
+    salaryMin?: number | null;
+    salaryMax?: number | null;
+    requisitionMaxSalary?: number | null;
+  };
+}
+
+export interface ApplicationNote {
+  id: string;
+  content: string;
+  authorId?: string;
+  authorName: string;
+  authorRole?: string;
+  createdAt: string;
 }
 
 export interface ApplicationDetail extends Application {
@@ -77,6 +92,7 @@ export interface ApplicationDetail extends Application {
     breakdown?: { mustHavePct?: number; experiencePct?: number; niceToHavePct?: number };
   } | null;
   history?: { fromStage?: Stage | null; toStage: Stage; changedBy?: string; note?: string | null; createdAt: string }[];
+  notes?: ApplicationNote[];
   cvFileName?: string | null;
   cvUrl?: string | null;
   rejectionReason?: string | null;
@@ -98,6 +114,9 @@ export interface Requisition {
   title: string;
   department?: string | { id: string; name: string } | null;
   departmentId?: string;
+  locationId?: string | null;
+  levelId?: string | null;
+  employmentType?: 'ONSITE' | 'HYBRID' | 'REMOTE';
   status: ReqStatus;
   headcount: number;
   minSalary?: number | null;
@@ -202,11 +221,13 @@ export interface Offer {
   budgetMax?: number;
   secretToken?: string;
   declineReason?: string | null;
+  negotiationNote?: string | null;
   approvalHistory?: { action: string; by?: string; reason?: string | null; at?: string }[];
 }
 
 export interface Preboarding {
   id: string;
+  secretToken?: string;
   candidateName?: string;
   jobTitle?: string;
   status: 'PENDING_DOCS' | 'DOCS_SUBMITTED' | 'VERIFIED' | 'SYNCED_HRMS' | 'SYNC_FAILED' | 'NO_SHOW';

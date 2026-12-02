@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Plus, RotateCcw, Send, XCircle } from 'lucide-react';
+import { Briefcase, Check, Plus, RotateCcw, Send, XCircle } from 'lucide-react';
 import { api, errMsg } from '@/lib/api';
 import { useMaster } from '@/lib/hooks';
 import { useAuth, useToast } from '@/lib/providers';
@@ -19,6 +20,7 @@ const statusTone: Record<ReqStatus, string> = {
 
 export default function Requisitions() {
   const { user } = useAuth();
+  const nav = useNavigate();
   const toast = useToast();
   const qc = useQueryClient();
   const depts = useMaster('departments');
@@ -27,6 +29,18 @@ export default function Requisitions() {
   const [createOpen, setCreateOpen] = useState(false);
   const [selected, setSelected] = useState<Requisition | null>(null);
   const [decisionModal, setDecisionModal] = useState<{ req: Requisition; action: 'REQUEST_REVISION' | 'REJECT' } | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+
+  const filtered = useMemo(() => {
+    const raw = q.data ?? [];
+    const s = search.trim().toLowerCase();
+    return raw.filter((r) => {
+      if (statusFilter && r.status !== statusFilter) return false;
+      if (s && !`${r.title} ${nameOf(r.department)} ${r.reason ?? ''}`.toLowerCase().includes(s)) return false;
+      return true;
+    });
+  }, [q.data, search, statusFilter]);
 
   const refresh = () => void qc.invalidateQueries({ queryKey: ['requisitions'] });
 
@@ -56,17 +70,38 @@ export default function Requisitions() {
         title="Đề xuất tuyển dụng"
         subtitle="Quy trình phê duyệt hai cấp và kiểm soát định biên ngân sách"
         actions={
-          can.manageRequisitions(user?.role) && (
-            <button className="btn-primary" onClick={() => setCreateOpen(true)}>
-              <Plus className="h-4 w-4" /> Tạo đề xuất
-            </button>
-          )
+          <>
+            <input
+              className="input w-48"
+              placeholder="Tìm vị trí / phòng ban…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <select
+              className="input w-44"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Lọc trạng thái đề xuất"
+            >
+              <option value="">Tất cả trạng thái</option>
+              {(Object.keys(REQ_STATUS_LABEL) as ReqStatus[]).map((st) => (
+                <option key={st} value={st}>
+                  {REQ_STATUS_LABEL[st]}
+                </option>
+              ))}
+            </select>
+            {can.manageRequisitions(user?.role) && (
+              <button className="btn-primary" onClick={() => setCreateOpen(true)}>
+                <Plus className="h-4 w-4" /> Tạo đề xuất
+              </button>
+            )}
+          </>
         }
       />
 
       <div className="card overflow-hidden">
-        <Async q={q} isEmpty={(l) => l.length === 0} empty={<EmptyState title="Chưa có đề xuất tuyển dụng" />}>
-          {(list) => (
+        <Async q={q} isEmpty={() => filtered.length === 0} empty={<EmptyState title="Không có đề xuất tuyển dụng phù hợp" />}>
+          {() => (
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
@@ -81,7 +116,7 @@ export default function Requisitions() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {list.map((r) => {
+                  {filtered.map((r) => {
                     const awaitingApproval = r.status === 'PENDING_L1' || r.status === 'PENDING_L2';
                     return (
                       <tr key={r.id} className="hover:bg-hover">
@@ -102,6 +137,11 @@ export default function Requisitions() {
                         </td>
                         <td className="td text-right">
                           <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            {r.status === 'APPROVED' && can.manageJobs(user?.role) && (
+                              <button className="btn-primary btn-sm" onClick={() => nav(`/jobs?requisitionId=${r.id}`)}>
+                                <Briefcase className="h-3.5 w-3.5" /> Tạo tin tuyển dụng
+                              </button>
+                            )}
                             {(r.status === 'DRAFT' || r.status === 'NEED_REVISION') && can.manageRequisitions(user?.role) && (
                               <button className="btn-ghost btn-sm" onClick={() => submitMut.mutate(r.id)} disabled={submitMut.isPending}>
                                 <Send className="h-3.5 w-3.5" /> Gửi duyệt

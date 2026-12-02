@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowRight, CalendarPlus, CheckSquare, FileText, RefreshCw, Sparkles, XCircle } from 'lucide-react';
-import { api, errMsg } from '@/lib/api';
+import { AlertCircle, ArrowRight, CalendarPlus, CheckSquare, Eye, FileSignature, FileText, MessageSquarePlus, RefreshCw, Sparkles, XCircle } from 'lucide-react';
+import { api, errMsg, resolveAssetUrl } from '@/lib/api';
 import { useMaster } from '@/lib/hooks';
 import { useAuth, useToast } from '@/lib/providers';
 import { STAGES, STAGE_LABEL, type Application, type ApplicationDetail, type JobItem, type Stage } from '@/lib/types';
@@ -190,11 +190,14 @@ export default function Kanban() {
       )}
 
       <Async q={q} isEmpty={(l) => l.length === 0} empty={<EmptyState title="Chưa có hồ sơ ứng viên" />}>
-        {() => (
+        {() => {
+          const draggingApp = dragId ? list.find((a) => a.id === dragId) : null;
+          return (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-7">
             {STAGES.map((st) => {
               const items = byStage[st];
               const isOver = hoverCol === st;
+              const isAllowedDrop = !draggingApp || draggingApp.stage === st || ALLOWED_NEXT[draggingApp.stage]?.includes(st);
               return (
                 <div
                   key={st}
@@ -211,7 +214,11 @@ export default function Kanban() {
                     const app = list.find((a) => a.id === id);
                     if (app && can.moveCandidates(user?.role)) void moveStage(app, st);
                   }}
-                  className={cx('card flex min-h-[460px] flex-col p-3 transition-colors', isOver && 'border-accent bg-hover/50')}
+                  className={cx(
+                    'card flex min-h-[460px] flex-col p-3 transition-all',
+                    isOver && isAllowedDrop && 'border-accent bg-hover/50',
+                    draggingApp && !isAllowedDrop && 'opacity-45',
+                  )}
                 >
                   <div className="mb-3 flex items-center justify-between px-1">
                     <span className="text-xs font-medium text-mute">{STAGE_LABEL[st]}</span>
@@ -230,6 +237,10 @@ export default function Kanban() {
                             setDragId(a.id);
                             e.dataTransfer.setData('text/plain', a.id);
                             e.dataTransfer.effectAllowed = 'move';
+                          }}
+                          onDragEnd={() => {
+                            setDragId(null);
+                            setHoverCol(null);
                           }}
                           className={cx(
                             'group rounded-xl border border-line bg-bg p-3 transition-colors hover:border-accent/60',
@@ -289,6 +300,16 @@ export default function Kanban() {
                                     <CalendarPlus className="h-3.5 w-3.5" />
                                   </button>
                                 )}
+                                {a.stage === 'OFFER' && can.manageOffers(user?.role) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => nav(`/offers?applicationId=${a.id}`)}
+                                    className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-accent hover:bg-hover"
+                                    title="Soạn Offer cho ứng viên này"
+                                  >
+                                    <FileSignature className="h-3.5 w-3.5" /> Offer
+                                  </button>
+                                )}
                                 {nextStage && (
                                   <button
                                     type="button"
@@ -320,7 +341,8 @@ export default function Kanban() {
               );
             })}
           </div>
-        )}
+          );
+        }}
       </Async>
 
       <CandidateDrawer
@@ -479,12 +501,30 @@ function CandidateDrawer({
     enabled: !!applicationId,
   });
 
+  const [showCvPreview, setShowCvPreview] = useState(false);
+  const [noteInput, setNoteInput] = useState('');
+
+  useEffect(() => {
+    setShowCvPreview(false);
+    setNoteInput('');
+  }, [applicationId]);
+
   const recalcMut = useMutation({
     mutationFn: () => api.post(`/applications/${applicationId}/recalculate-score`),
     onSuccess: () => {
       toast.success('Đã tính lại điểm AI Match Score');
       void qc.invalidateQueries({ queryKey: ['application', applicationId] });
       void qc.invalidateQueries({ queryKey: ['applications'] });
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const noteMut = useMutation({
+    mutationFn: (content: string) => api.post(`/applications/${applicationId}/notes`, { content }),
+    onSuccess: () => {
+      setNoteInput('');
+      toast.success('Đã lưu ghi chú nội bộ');
+      void qc.invalidateQueries({ queryKey: ['application', applicationId] });
     },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -531,9 +571,15 @@ function CandidateDrawer({
                         {STAGE_LABEL[st]}
                       </button>
                     ))}
-                    <button className="btn-primary btn-sm ml-auto" onClick={() => nav(`/interviews?applicationId=${d.id}`)}>
-                      <CalendarPlus className="h-3.5 w-3.5" /> Đặt lịch phỏng vấn
-                    </button>
+                    {d.stage === 'OFFER' && can.manageOffers(user?.role) ? (
+                      <button className="btn-primary btn-sm ml-auto" onClick={() => nav(`/offers?applicationId=${d.id}`)}>
+                        <FileSignature className="h-3.5 w-3.5" /> Soạn Offer
+                      </button>
+                    ) : (
+                      <button className="btn-primary btn-sm ml-auto" onClick={() => nav(`/interviews?applicationId=${d.id}`)}>
+                        <CalendarPlus className="h-3.5 w-3.5" /> Đặt lịch phỏng vấn
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -595,16 +641,74 @@ function CandidateDrawer({
                 </div>
 
                 <div className="rounded-xl border border-line bg-bg p-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-2 text-sm font-medium">
                       <FileText className="h-4 w-4 text-mute" /> CV đính kèm: {d.cvFileName ?? `CV_${d.candidate.fullName.replace(/\s+/g, '_')}.pdf`}
                     </span>
-                    {d.cvUrl && (
-                      <a href={d.cvUrl} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        className="btn-ghost btn-sm"
+                        onClick={() => setShowCvPreview((v) => !v)}
+                      >
+                        <Eye className="h-3.5 w-3.5" /> {showCvPreview ? 'Ẩn xem nhanh' : 'Xem nhanh CV'}
+                      </button>
+                      <a
+                        href={resolveAssetUrl(d.cvUrl || `/uploads/sample/${d.cvFileName ?? 'CV.pdf'}`)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-accent hover:underline"
+                      >
                         Mở tệp gốc ↗
                       </a>
-                    )}
+                    </div>
                   </div>
+                  {showCvPreview && (
+                    <div className="mt-3 overflow-hidden rounded-lg border border-line bg-card">
+                      <iframe
+                        title="Xem nhanh CV"
+                        src={resolveAssetUrl(d.cvUrl || `/uploads/sample/${d.cvFileName ?? 'CV.pdf'}`)}
+                        className="h-96 w-full"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-line bg-bg p-4">
+                  <h4 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+                    <MessageSquarePlus className="h-4 w-4 text-accent" /> Ghi chú nội bộ ({(d.notes ?? []).length})
+                  </h4>
+                  <form
+                    className="flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!noteInput.trim() || noteMut.isPending) return;
+                      noteMut.mutate(noteInput.trim());
+                    }}
+                  >
+                    <input
+                      className="input flex-1 text-xs"
+                      placeholder="Thêm ghi chú nhanh cho HR / Hiring Manager (VD: Mức lương kỳ vọng, giờ tiện gọi)…"
+                      value={noteInput}
+                      onChange={(e) => setNoteInput(e.target.value)}
+                    />
+                    <button type="submit" className="btn-primary btn-sm" disabled={!noteInput.trim() || noteMut.isPending}>
+                      Lưu ghi chú
+                    </button>
+                  </form>
+                  {(d.notes ?? []).length > 0 && (
+                    <ul className="mt-3 space-y-2">
+                      {d.notes?.map((n) => (
+                        <li key={n.id} className="rounded-lg border border-line bg-card px-3 py-2 text-xs">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-mute">
+                            <span className="font-medium text-ink">{n.authorName}</span>
+                            <span className="num">{fmtDateTime(n.createdAt)}</span>
+                          </div>
+                          <p className="mt-1 whitespace-pre-wrap">{n.content}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 <div>

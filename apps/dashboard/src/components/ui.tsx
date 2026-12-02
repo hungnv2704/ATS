@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, Inbox, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Copy, Inbox, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -353,5 +353,153 @@ export function ReasonModal({
       </Field>
       {error && <p className="alert-box mt-3">{error}</p>}
     </Modal>
+  );
+}
+
+export interface SelectOption {
+  value: string;
+  label: string;
+  sublabel?: string;
+  badge?: string;
+  disabled?: boolean;
+}
+
+/** Combobox that supports both typing to search and scrolling to browse. */
+export function SearchableSelect({
+  options,
+  value,
+  onChange,
+  placeholder = 'Chọn mục…',
+  searchPlaceholder = 'Gõ tên, email hoặc vị trí để tìm…',
+  emptyText = 'Không tìm thấy kết quả phù hợp',
+}: {
+  options: SelectOption[];
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  searchPlaceholder?: string;
+  emptyText?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  const selected = options.find((o) => o.value === value);
+  const q = query.trim().toLowerCase();
+  const filtered = q
+    ? options.filter((o) => `${o.label} ${o.sublabel ?? ''} ${o.badge ?? ''}`.toLowerCase().includes(q))
+    : options;
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="input flex w-full items-center justify-between gap-2 text-left"
+        aria-expanded={open}
+      >
+        <span className={cx('truncate', !selected && 'text-mute')}>
+          {selected ? selected.label : placeholder}
+        </span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-mute" />
+      </button>
+
+      {open && (
+        <div className="card absolute left-0 right-0 z-50 mt-1 overflow-hidden shadow-lg">
+          <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+            <Search className="h-3.5 w-3.5 shrink-0 text-mute" />
+            <input
+              autoFocus
+              className="w-full bg-transparent text-xs outline-none placeholder:text-mute"
+              placeholder={searchPlaceholder}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {query && (
+              <button type="button" className="text-mute hover:text-ink" onClick={() => setQuery('')} aria-label="Xóa từ khóa">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="max-h-56 overflow-y-auto p-1">
+            {filtered.length === 0 ? (
+              <p className="px-3 py-4 text-center text-xs text-mute">{emptyText}</p>
+            ) : (
+              filtered.map((o) => {
+                const isSelected = o.value === value;
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    disabled={o.disabled}
+                    onClick={() => {
+                      onChange(o.value);
+                      setOpen(false);
+                      setQuery('');
+                    }}
+                    className={cx(
+                      'flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors',
+                      o.disabled
+                        ? 'cursor-not-allowed opacity-50'
+                        : isSelected
+                          ? 'bg-accent/15 text-accent'
+                          : 'hover:bg-hover',
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{o.label}</p>
+                      {o.sublabel && <p className="truncate text-[11px] text-mute">{o.sublabel}</p>}
+                    </div>
+                    {o.badge && <Badge className="shrink-0 bg-hover text-mute">{o.badge}</Badge>}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 1-click clipboard copy button with instant feedback. */
+export function CopyButton({
+  text,
+  label = 'Sao chép',
+  copiedLabel = 'Đã sao chép',
+  className,
+}: {
+  text: string;
+  label?: string;
+  copiedLabel?: string;
+  className?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className={cx('btn-ghost btn-sm', className)}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1800);
+        } catch {
+          // fallback if clipboard API blocked
+        }
+      }}
+    >
+      {copied ? <Check className="h-3.5 w-3.5 text-lime" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? copiedLabel : label}
+    </button>
   );
 }

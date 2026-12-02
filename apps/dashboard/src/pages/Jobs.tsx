@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Pause, Play, Plus, Sparkles, Square, Trash2 } from 'lucide-react';
 import { api, errMsg } from '@/lib/api';
@@ -29,8 +29,26 @@ export default function Jobs() {
   const nav = useNavigate();
   const toast = useToast();
   const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const prefillReqId = params.get('requisitionId') ?? '';
   const [filter, setFilter] = useState<string>('');
-  const [editing, setEditing] = useState<Partial<JobItem> | null>(null);
+  const [editing, setEditing] = useState<Partial<JobItem> | null>(() =>
+    prefillReqId ? { requisitionId: prefillReqId, employmentType: 'HYBRID', status: 'OPEN' } : null,
+  );
+
+  useEffect(() => {
+    if (prefillReqId) {
+      setEditing({ requisitionId: prefillReqId, employmentType: 'HYBRID', status: 'OPEN' });
+    }
+  }, [prefillReqId]);
+
+  const closeEditor = () => {
+    setEditing(null);
+    if (prefillReqId) {
+      params.delete('requisitionId');
+      setParams(params);
+    }
+  };
 
   const q = useQuery({
     queryKey: ['jobs', filter],
@@ -155,9 +173,9 @@ export default function Jobs() {
       {editing && (
         <JobEditorModal
           initial={editing}
-          onClose={() => setEditing(null)}
+          onClose={closeEditor}
           onSaved={() => {
-            setEditing(null);
+            closeEditor();
             refresh();
           }}
         />
@@ -181,7 +199,29 @@ function JobEditorModal({ initial, onClose, onSaved }: { initial: Partial<JobIte
   const [locationId, setLocationId] = useState(typeof initial.location === 'object' && initial.location ? initial.location.id : '');
   const [levelId, setLevelId] = useState(typeof initial.level === 'object' && initial.level ? initial.level.id : '');
   const [employmentType, setEmploymentType] = useState<'ONSITE' | 'HYBRID' | 'REMOTE'>(initial.employmentType ?? 'HYBRID');
+  const [headcount, setHeadcount] = useState(1);
+  const [salaryMin, setSalaryMin] = useState<number | undefined>(initial.minSalary ?? undefined);
+  const [salaryMax, setSalaryMax] = useState<number | undefined>(initial.maxSalary ?? undefined);
   const [expiredDate, setExpiredDate] = useState(initial.expiredDate?.slice(0, 10) ?? '');
+
+  const applyRequisition = (r: Requisition) => {
+    setTitle(r.title);
+    const deptId = r.departmentId ?? (typeof r.department === 'object' && r.department ? r.department.id : '');
+    if (deptId) setDepartmentId(deptId);
+    if (r.locationId) setLocationId(r.locationId);
+    if (r.levelId) setLevelId(r.levelId);
+    if (r.employmentType) setEmploymentType(r.employmentType);
+    if (r.headcount) setHeadcount(r.headcount);
+    if (r.minSalary != null) setSalaryMin(r.minSalary);
+    if (r.maxSalary != null) setSalaryMax(r.maxSalary);
+  };
+
+  useEffect(() => {
+    if (!isEdit && requisitionId && !title && approvedReqs.length > 0) {
+      const r = approvedReqs.find((x) => x.id === requisitionId);
+      if (r) applyRequisition(r);
+    }
+  }, [isEdit, requisitionId, title, approvedReqs]);
   const [description, setDescription] = useState(
     initial.description ?? '• Thiết kế và phát triển dịch vụ backend hiệu năng cao\n• Phối hợp cùng Product & Design xây dựng tính năng mới',
   );
@@ -230,6 +270,9 @@ function JobEditorModal({ initial, onClose, onSaved }: { initial: Partial<JobIte
         locationId: locationId || locations.data?.[0]?.id,
         levelId: levelId || levels.data?.[0]?.id,
         employmentType,
+        headcount,
+        salaryMin,
+        salaryMax,
         expiredDate: expiredDate || undefined,
         description,
         requirements,
@@ -275,10 +318,7 @@ function JobEditorModal({ initial, onClose, onSaved }: { initial: Partial<JobIte
                 const id = e.target.value;
                 setRequisitionId(id);
                 const r = approvedReqs.find((x) => x.id === id);
-                if (r) {
-                  setTitle(r.title);
-                  if (r.departmentId) setDepartmentId(r.departmentId);
-                }
+                if (r) applyRequisition(r);
               }}
             >
               <option value="">-- Chọn đề xuất đã duyệt --</option>
