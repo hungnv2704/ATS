@@ -42,6 +42,19 @@ export interface TrackResult {
   stage: Stage;
   appliedAt?: string;
   expectedFeedbackDate?: string | null;
+  upcomingInterview?: {
+    roundName?: string;
+    scheduledAt: string;
+    format: 'ONLINE' | 'OFFLINE';
+    meetingLink?: string | null;
+    location?: string | null;
+  } | null;
+  offerSummary?: {
+    status: 'SENT' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED';
+    version: number;
+    expiresAt: string;
+  } | null;
+  hasPreboarding?: boolean;
 }
 
 export interface OfferView {

@@ -817,6 +817,15 @@ export async function registerPublicRoutes(app: FastifyInstance) {
           orderBy: { scheduledAt: 'asc' },
           take: 1,
         },
+        offers: {
+          where: { status: { in: ['SENT', 'ACCEPTED', 'DECLINED', 'EXPIRED'] } },
+          orderBy: { version: 'desc' },
+          take: 1,
+          select: { status: true, version: true, expiresAt: true },
+        },
+        preboardingRecord: {
+          select: { id: true, status: true },
+        },
       },
     });
 
@@ -830,6 +839,7 @@ export async function registerPublicRoutes(app: FastifyInstance) {
     const expectedFeedbackDate = addBusinessDays(application.stageEnteredAt, 3).toISOString();
     const publicStatus = toPublicStatus(application.stage as ApplicationStage);
     const upcoming = application.interviews[0] ?? null;
+    const latestOffer = application.offers[0] ?? null;
 
     return reply.send({
       trackingCode: application.trackingCode,
@@ -840,12 +850,126 @@ export async function registerPublicRoutes(app: FastifyInstance) {
       expectedFeedbackDate,
       upcomingInterview: upcoming
         ? {
+            roundName: upcoming.roundName,
             scheduledAt: upcoming.scheduledAt.toISOString(),
             format: upcoming.format,
             meetingLink: upcoming.meetingLink,
             location: upcoming.location,
           }
         : null,
+      offerSummary: latestOffer
+        ? {
+            status: latestOffer.status,
+            version: latestOffer.version,
+            expiresAt: latestOffer.expiresAt.toISOString(),
+          }
+        : null,
+      hasPreboarding: Boolean(application.preboardingRecord),
+    });
+  });
+
+  // 10b. POST /api/public/track/unlock — Verify email OTP before issuing Offer or Pre-boarding link
+  app.post('/api/public/track/unlock', async (request, reply) => {
+    const body = (request.body ?? {}) as {
+      code?: string;
+      email?: string;
+      otp?: string;
+      target?: 'OFFER' | 'PREBOARDING';
+    };
+    const code = body.code?.trim().toUpperCase();
+    const email = body.email?.trim().toLowerCase();
+    const otp = body.otp?.trim();
+    const target = body.target === 'PREBOARDING' ? 'PREBOARDING' : 'OFFER';
+
+    if (!code || !email || !otp) {
+      return reply.status(400).send({
+        message: 'Vui lòng nhập đầy đủ mã hồ sơ, email và mã xác thực 6 chữ số.',
+        code: 'VALIDATION_ERROR',
+      });
+    }
+
+    const application = await prisma.application.findUnique({
+      where: { trackingCode: code },
+      include: {
+        candidate: true,
+        offers: {
+          where: { status: { in: ['SENT', 'ACCEPTED', 'DECLINED', 'EXPIRED'] } },
+          orderBy: { version: 'desc' },
+          take: 1,
+        },
+        preboardingRecord: true,
+      },
+    });
+
+    if (!application || application.candidate.email.toLowerCase() !== email) {
+      return reply.status(404).send({
+        message: 'Không tìm thấy hồ sơ khớp với thông tin bạn cung cấp.',
+        code: 'NOT_FOUND',
+      });
+    }
+
+    const challenge = await prisma.otpChallenge.findFirst({
+      where: { email, purpose: 'TRACK' },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const now = new Date();
+    if (challenge?.lockedUntil && challenge.lockedUntil > now) {
+      return reply.status(429).send({
+        message: 'Bạn đã nhập sai quá số lần cho phép. Vui lòng thử lại sau 15 phút.',
+        code: 'OTP_LOCKED',
+      });
+    }
+
+    if (!challenge || challenge.expiresAt < now) {
+      return reply.status(400).send({
+        message: 'Mã xác thực đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.',
+        code: 'OTP_EXPIRED',
+      });
+    }
+
+    if (challenge.otpCode !== otp) {
+      const nextAttempts = challenge.attempts + 1;
+      const lockedUntil = nextAttempts >= 3 ? new Date(Date.now() + 15 * 60_000) : null;
+      await prisma.otpChallenge.update({
+        where: { id: challenge.id },
+        data: { attempts: nextAttempts, lockedUntil },
+      });
+      return reply.status(lockedUntil ? 429 : 400).send({
+        message: lockedUntil
+          ? 'Bạn đã nhập sai 3 lần liên tiếp. Vui lòng thử lại sau 15 phút.'
+          : `Mã xác thực không đúng. Bạn còn ${Math.max(0, 3 - nextAttempts)} lần thử.`,
+        code: lockedUntil ? 'OTP_LOCKED' : 'OTP_INVALID',
+      });
+    }
+
+    await prisma.otpChallenge.update({
+      where: { id: challenge.id },
+      data: { verifiedAt: now },
+    });
+
+    if (target === 'PREBOARDING') {
+      if (!application.preboardingRecord) {
+        return reply.status(404).send({
+          message: 'Hồ sơ nhận việc chưa được khởi tạo.',
+          code: 'NOT_FOUND',
+        });
+      }
+      return reply.send({
+        redirectUrl: `/preboarding/${application.preboardingRecord.secretToken}`,
+      });
+    }
+
+    const latestOffer = application.offers[0];
+    if (!latestOffer) {
+      return reply.status(404).send({
+        message: 'Thư mời nhận việc chưa sẵn sàng.',
+        code: 'NOT_FOUND',
+      });
+    }
+
+    return reply.send({
+      redirectUrl: `/offer/${latestOffer.secretToken}`,
     });
   });
 
