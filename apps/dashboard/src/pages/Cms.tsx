@@ -62,7 +62,7 @@ function MultipostTab() {
           channel: c.id,
           status: i < 3 ? 'PUBLISHED' : i === 3 ? 'FAILED' : 'UNPUBLISHED',
           utmSource: c.utm,
-          externalUrl: `http://localhost:3000/?job=${activeJob.slug ?? activeJob.id}&utm_source=${c.utm}&utm_medium=multipost`,
+          externalUrl: `${((import.meta.env.VITE_CAREER_SITE_URL as string | undefined) || 'http://localhost:3000').replace(/\/$/, '')}/?job=${activeJob.slug ?? activeJob.id}&utm_source=${c.utm}&utm_medium=multipost`,
           errorMessage: i === 3 ? 'Token kết nối đối tác hết hạn (401)' : null,
         }));
       }
@@ -124,7 +124,7 @@ function MultipostTab() {
                   {CHANNELS.map((c) => {
                     const p = byChannel.get(c.id) ?? { channel: c.id, status: 'UNPUBLISHED' as const };
                     const utmUrl =
-                      p.externalUrl ?? `http://localhost:3000/?job=${activeJob?.slug ?? activeJob?.id ?? ''}&utm_source=${c.utm}&utm_medium=multipost`;
+                      p.externalUrl ?? `${((import.meta.env.VITE_CAREER_SITE_URL as string | undefined) || 'http://localhost:3000').replace(/\/$/, '')}/?job=${activeJob?.slug ?? activeJob?.id ?? ''}&utm_source=${c.utm}&utm_medium=multipost`;
                     return (
                       <tr key={c.id} className="hover:bg-hover">
                         <td className="td font-medium">{c.label}</td>

@@ -164,7 +164,7 @@ function OffersTab() {
           <div className="space-y-3 text-sm">
             <p className="text-xs text-mute">Ứng viên mở liên kết định danh độc nhất này trên Career Portal để Chấp nhận / Từ chối / Đề xuất thương lượng:</p>
             <div className="num rounded-lg border border-line bg-bg p-3 text-xs break-all">
-              {`http://localhost:3000/offer/${preview.secretToken ?? preview.id}`}
+              {`${((import.meta.env.VITE_CAREER_SITE_URL as string | undefined) || 'http://localhost:3000').replace(/\/$/, '')}/offer/${preview.secretToken ?? preview.id}`}
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>Lương cơ bản: <b className="num">{fmtVnd(preview.baseSalary)}</b></div>

@@ -6,6 +6,7 @@ import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import multipart from '@fastify/multipart';
 import { prisma } from './core/prisma.js';
+import { resetSampleData } from '../prisma/seed.js';
 import { registerAuthRoutes } from './modules/auth/index.js';
 import { registerAdminRoutes } from './modules/admin/index.js';
 import { registerRequisitionRoutes } from './modules/requisitions/index.js';
@@ -98,11 +99,19 @@ export async function buildApp() {
 }
 
 export async function startServer() {
+  if (process.env.AUTO_SEED !== 'false') {
+    const userCount = await prisma.user.count();
+    if (userCount === 0) {
+      console.log('ℹ Empty database detected — seeding TalentVision ATS demo data...');
+      const summary = await resetSampleData(prisma);
+      console.log('✔ Demo data seeded:', summary);
+    }
+  }
   const port = Number(process.env.PORT || 4000);
   const host = process.env.HOST || '0.0.0.0';
   const app = await buildApp();
   await app.listen({ port, host });
-  console.log(`✔ TalentVision ATS API listening on http://localhost:${port}`);
+  console.log(`✔ TalentVision ATS API listening on http://${host}:${port}`);
   return app;
 }
 
