@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Briefcase, Check, Plus, RotateCcw, Send, XCircle } from 'lucide-react';
+import { Briefcase, Check, Plus, RotateCcw, Send, Trash2, XCircle } from 'lucide-react';
 import { api, errMsg } from '@/lib/api';
 import { useMaster } from '@/lib/hooks';
 import { useAuth, useToast } from '@/lib/providers';
 import { REQ_STATUS_LABEL, type ReqStatus, type Requisition } from '@/lib/types';
 import { can, fmtDate, fmtVnd, nameOf } from '@/lib/format';
-import { Async, Badge, EmptyState, Field, Modal, PageHeader, ReasonModal, Spinner } from '@/components/ui';
+import { Async, Badge, ConfirmDeleteModal, EmptyState, Field, Modal, PageHeader, ReasonModal, Spinner } from '@/components/ui';
 
 const statusTone: Record<ReqStatus, string> = {
   DRAFT: 'bg-hover text-mute',
@@ -29,6 +29,7 @@ export default function Requisitions() {
   const [createOpen, setCreateOpen] = useState(false);
   const [selected, setSelected] = useState<Requisition | null>(null);
   const [decisionModal, setDecisionModal] = useState<{ req: Requisition; action: 'REQUEST_REVISION' | 'REJECT' } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Requisition | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
 
@@ -59,6 +60,16 @@ export default function Requisitions() {
     onSuccess: (_, v) => {
       toast.success(v.action === 'APPROVE' ? 'Đã phê duyệt đề xuất' : v.action === 'REQUEST_REVISION' ? 'Đã yêu cầu bổ sung' : 'Đã từ chối đề xuất');
       setDecisionModal(null);
+      refresh();
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => api.del(`/requisitions/${id}`),
+    onSuccess: () => {
+      toast.success('Đã xóa đề xuất tuyển dụng');
+      setDeleteTarget(null);
       refresh();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -164,6 +175,15 @@ export default function Requisitions() {
                                 </button>
                               </>
                             )}
+                            {['DRAFT', 'NEED_REVISION', 'REJECTED'].includes(r.status) && can.manageRequisitions(user?.role) && (
+                              <button
+                                className="btn-ghost btn-sm text-danger hover:bg-danger-bg"
+                                onClick={() => setDeleteTarget(r)}
+                                title="Xóa đề xuất tuyển dụng"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" /> Xóa
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -243,6 +263,20 @@ export default function Requisitions() {
         danger={decisionModal?.action === 'REJECT'}
         busy={decisionMut.isPending}
         onConfirm={(reason) => decisionModal && decisionMut.mutate({ id: decisionModal.req.id, action: decisionModal.action, reason })}
+      />
+
+      <ConfirmDeleteModal
+        open={!!deleteTarget}
+        title="Xóa đề xuất tuyển dụng"
+        description={
+          <>
+            Bạn có chắc chắn muốn xóa đề xuất <b>{deleteTarget?.title}</b> không?
+          </>
+        }
+        confirmLabel="Xóa đề xuất tuyển dụng"
+        busy={deleteMut.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && deleteMut.mutate(deleteTarget.id)}
       />
     </div>
   );

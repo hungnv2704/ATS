@@ -595,4 +595,51 @@ export async function registerOfferRoutes(app: FastifyInstance) {
       return reply.status(201).send(formatOfferDto(revised));
     },
   );
+
+  /**
+   * DELETE /api/offers/:id
+   * Only allowed for non-sent/non-accepted offers (DRAFT, PENDING_APPROVAL, PENDING_SPECIAL_APPROVAL, DECLINED, EXPIRED)
+   */
+  app.delete(
+    '/api/offers/:id',
+    { preHandler: [requireAuth, requireRole('ADMIN', 'RECRUITER', 'LEADERSHIP')] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const existing = await prisma.offer.findUnique({
+        where: { id },
+        include: { application: { include: { candidate: true } } },
+      });
+
+      if (!existing) {
+        return reply.status(404).send({ message: 'Không tìm thấy Offer.', code: 'NOT_FOUND' });
+      }
+
+      const deletable = ['DRAFT', 'PENDING_APPROVAL', 'PENDING_SPECIAL_APPROVAL', 'DECLINED', 'EXPIRED'];
+      if (!deletable.includes(existing.status)) {
+        return reply.status(400).send({
+          code: 'OFFER_NOT_DELETABLE',
+          message: 'Không thể xóa Offer đã được duyệt hoặc đã gửi / chấp nhận bởi ứng viên để bảo toàn lịch sử chứng từ.',
+        });
+      }
+
+      await prisma.offer.delete({ where: { id } });
+
+      await writeAuditLog({
+        actorId: request.user.id,
+        actorEmail: request.user.email,
+        action: 'DELETE',
+        entityType: 'Offer',
+        entityId: id,
+        ipAddress: request.ip,
+        details: {
+          code: existing.code,
+          version: existing.version,
+          status: existing.status,
+          candidateName: existing.application.candidate.fullName,
+        },
+      });
+
+      return reply.status(204).send();
+    },
+  );
 }

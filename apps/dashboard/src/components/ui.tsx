@@ -503,3 +503,45 @@ export function CopyButton({
     </button>
   );
 }
+
+/** Confirmation modal for guarded destructive delete actions. */
+export function ConfirmDeleteModal({
+  open,
+  title,
+  description,
+  confirmLabel,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  title: string;
+  description: ReactNode;
+  confirmLabel: string;
+  busy?: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={title}
+      footer={
+        <>
+          <button type="button" className="btn-ghost" onClick={onClose}>
+            Hủy
+          </button>
+          <button type="button" className="btn-danger" disabled={busy} onClick={onConfirm}>
+            {busy && <Spinner />} {confirmLabel}
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-2 text-sm">
+        <div className="text-ink">{description}</div>
+        <p className="text-xs text-mute">Hành động này không thể hoàn tác và sẽ được ghi nhận vào nhật ký hệ thống.</p>
+      </div>
+    </Modal>
+  );
+}

@@ -506,4 +506,49 @@ export async function registerJobRoutes(app: FastifyInstance) {
       return reply.status(201).send(serializeJob(cloned));
     },
   );
+
+  // 7. DELETE /api/jobs/:id — Only allowed for DRAFT/CLOSED jobs with 0 applications
+  app.delete(
+    '/api/jobs/:id',
+    { preHandler: [requireRole('ADMIN', 'RECRUITER')] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const existing = await prisma.job.findUnique({
+        where: { id },
+        include: { _count: { select: { applications: true } } },
+      });
+
+      if (!existing) {
+        return reply.status(404).send({ message: 'Không tìm thấy tin tuyển dụng.', code: 'NOT_FOUND' });
+      }
+
+      if (!['DRAFT', 'CLOSED'].includes(existing.status)) {
+        return reply.status(400).send({
+          code: 'JOB_STATUS_NOT_DELETABLE',
+          message: 'Chỉ có thể xóa tin tuyển dụng ở trạng thái Nháp hoặc Đã đóng. Vui lòng đóng tin trước khi xóa.',
+        });
+      }
+
+      if (existing._count.applications > 0) {
+        return reply.status(400).send({
+          code: 'JOB_HAS_APPLICATIONS',
+          message: `Tin tuyển dụng đã có ${existing._count.applications} hồ sơ ứng tuyển nên không thể xóa hẳn để bảo toàn lịch sử. Vui lòng giữ ở trạng thái Đã đóng.`,
+        });
+      }
+
+      await prisma.job.delete({ where: { id } });
+
+      await writeAuditLog({
+        actorId: request.user.id,
+        actorEmail: request.user.email,
+        action: 'DELETE',
+        entityType: 'Job',
+        entityId: id,
+        ipAddress: request.ip,
+        details: { title: existing.title, slug: existing.slug, status: existing.status },
+      });
+
+      return reply.status(204).send();
+    },
+  );
 }

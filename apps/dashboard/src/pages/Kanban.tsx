@@ -193,7 +193,7 @@ export default function Kanban() {
         {() => {
           const draggingApp = dragId ? list.find((a) => a.id === dragId) : null;
           return (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-7">
+          <div className="flex gap-3.5 overflow-x-auto pb-4">
             {STAGES.map((st) => {
               const items = byStage[st];
               const isOver = hoverCol === st;
@@ -215,7 +215,7 @@ export default function Kanban() {
                     if (app && can.moveCandidates(user?.role)) void moveStage(app, st);
                   }}
                   className={cx(
-                    'card flex min-h-[460px] flex-col p-3 transition-all',
+                    'card flex min-h-[480px] w-[288px] shrink-0 flex-col p-3.5 transition-all',
                     isOver && isAllowedDrop && 'border-accent bg-hover/50',
                     draggingApp && !isAllowedDrop && 'opacity-45',
                   )}
@@ -263,8 +263,12 @@ export default function Kanban() {
                                 onClick={() => setActiveId(a.id)}
                                 className="min-w-0 text-left"
                               >
-                                <p className="truncate text-sm font-medium group-hover:text-accent">{a.candidate.fullName}</p>
-                                <p className="truncate text-xs text-mute">{a.candidate.currentTitle || a.job.title}</p>
+                                <p className="text-sm font-semibold leading-snug break-words group-hover:text-accent">
+                                  {a.candidate.fullName}
+                                </p>
+                                <p className="mt-0.5 text-xs leading-snug text-mute line-clamp-2" title={a.job.title}>
+                                  {a.job.title}
+                                </p>
                               </button>
                             </div>
                             <ScoreBadge score={a.matchScore} />
@@ -286,10 +290,10 @@ export default function Kanban() {
                             </div>
                           )}
 
-                          <div className="mt-3 flex items-center justify-between border-t border-line/60 pt-2 text-[11px] text-mute">
-                            <span className="num">{timeAgo(a.updatedAt ?? a.createdAt)}</span>
+                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-line/60 pt-2.5 text-[11px] text-mute">
+                            <span className="num whitespace-nowrap">{timeAgo(a.updatedAt ?? a.createdAt)}</span>
                             {can.moveCandidates(user?.role) && (
-                              <div className="flex items-center gap-1">
+                              <div className="flex shrink-0 items-center gap-1">
                                 {(a.stage === 'INTERVIEW_1' || a.stage === 'INTERVIEW_2') && (
                                   <button
                                     type="button"
@@ -304,7 +308,7 @@ export default function Kanban() {
                                   <button
                                     type="button"
                                     onClick={() => nav(`/offers?applicationId=${a.id}`)}
-                                    className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-accent hover:bg-hover"
+                                    className="inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1.5 py-0.5 text-accent hover:bg-hover"
                                     title="Soạn Offer cho ứng viên này"
                                   >
                                     <FileSignature className="h-3.5 w-3.5" /> Offer
@@ -314,7 +318,7 @@ export default function Kanban() {
                                   <button
                                     type="button"
                                     onClick={() => void moveStage(a, nextStage)}
-                                    className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-ink hover:bg-hover"
+                                    className="inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1.5 py-0.5 text-ink hover:bg-hover"
                                     title={`Chuyển sang ${STAGE_LABEL[nextStage]}`}
                                   >
                                     {STAGE_LABEL[nextStage]} <ArrowRight className="h-3 w-3" />

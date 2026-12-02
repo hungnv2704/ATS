@@ -471,4 +471,54 @@ export async function registerRequisitionRoutes(app: FastifyInstance) {
       return reply.send(serializeRequisition(updated));
     },
   );
+
+  // 5. DELETE /api/requisitions/:id — Only allowed for DRAFT/NEED_REVISION/REJECTED with 0 linked jobs
+  app.delete(
+    '/api/requisitions/:id',
+    { preHandler: [requireRole('ADMIN', 'RECRUITER', 'HIRING_MANAGER')] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const user = request.user;
+      const existing = await prisma.jobRequisition.findUnique({
+        where: { id },
+        include: { _count: { select: { jobs: true } } },
+      });
+
+      if (!existing) {
+        return reply.status(404).send({ message: 'Không tìm thấy đề xuất tuyển dụng.', code: 'NOT_FOUND' });
+      }
+
+      if (isDepartmentScoped(user.role) && user.departmentId && existing.departmentId !== user.departmentId) {
+        return reply.status(403).send({ message: 'Bạn không có quyền xóa đề xuất của phòng ban khác.', code: 'FORBIDDEN' });
+      }
+
+      if (!['DRAFT', 'NEED_REVISION', 'REJECTED'].includes(existing.status)) {
+        return reply.status(400).send({
+          code: 'REQ_STATUS_NOT_DELETABLE',
+          message: 'Chỉ có thể xóa đề xuất ở trạng thái Nháp, Cần bổ sung hoặc Từ chối.',
+        });
+      }
+
+      if (existing._count.jobs > 0) {
+        return reply.status(400).send({
+          code: 'REQ_HAS_JOBS',
+          message: 'Đề xuất này đã gắn với tin tuyển dụng nên không thể xóa.',
+        });
+      }
+
+      await prisma.jobRequisition.delete({ where: { id } });
+
+      await writeAuditLog({
+        actorId: user.id,
+        actorEmail: user.email,
+        action: 'DELETE',
+        entityType: 'JobRequisition',
+        entityId: id,
+        ipAddress: request.ip,
+        details: { code: existing.code, title: existing.title, status: existing.status },
+      });
+
+      return reply.status(204).send();
+    },
+  );
 }

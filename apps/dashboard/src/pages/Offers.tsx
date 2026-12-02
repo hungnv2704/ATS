@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import { api, CAREER_SITE_URL, errMsg, resolveAssetUrl } from '@/lib/api';
@@ -24,6 +25,7 @@ import { can, fmtDate, fmtVnd } from '@/lib/format';
 import {
   Async,
   Badge,
+  ConfirmDeleteModal,
   CopyButton,
   EmptyState,
   Field,
@@ -87,6 +89,7 @@ function OffersTab() {
   const [createOpen, setCreateOpen] = useState(!!prefillAppId);
   const [reviseTarget, setReviseTarget] = useState<Offer | null>(null);
   const [rejectTarget, setRejectTarget] = useState<Offer | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Offer | null>(null);
   const [preview, setPreview] = useState<Offer | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
@@ -105,6 +108,16 @@ function OffersTab() {
     onSuccess: () => {
       toast.success('Đã cập nhật trạng thái Offer');
       setRejectTarget(null);
+      refresh();
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => api.del(`/offers/${id}`),
+    onSuccess: () => {
+      toast.success('Đã xóa thư mời nhận việc');
+      setDeleteTarget(null);
       refresh();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -241,6 +254,16 @@ function OffersTab() {
                               <GitBranch className="h-3.5 w-3.5" /> Tạo v{(o.version ?? 1) + 1}.0
                             </button>
                           )}
+                          {['DRAFT', 'PENDING_APPROVAL', 'PENDING_SPECIAL_APPROVAL', 'DECLINED', 'EXPIRED'].includes(o.status) &&
+                            can.manageOffers(user?.role) && (
+                              <button
+                                className="btn-ghost btn-sm text-danger hover:bg-danger-bg"
+                                onClick={() => setDeleteTarget(o)}
+                                title="Xóa thư mời nhận việc chưa phát hành"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" /> Xóa
+                              </button>
+                            )}
                         </div>
                       </td>
                     </tr>
@@ -313,6 +336,20 @@ function OffersTab() {
         danger
         busy={actMut.isPending}
         onConfirm={(reason) => rejectTarget && actMut.mutate({ id: rejectTarget.id, path: 'decision', body: { action: 'REJECT', reason } })}
+      />
+
+      <ConfirmDeleteModal
+        open={!!deleteTarget}
+        title="Xóa thư mời nhận việc"
+        description={
+          <>
+            Bạn có chắc chắn muốn xóa Offer <b>v{deleteTarget?.version ?? 1}.0</b> của ứng viên <b>{deleteTarget?.candidateName}</b> không?
+          </>
+        }
+        confirmLabel="Xóa thư mời nhận việc"
+        busy={deleteMut.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && deleteMut.mutate(deleteTarget.id)}
       />
     </div>
   );

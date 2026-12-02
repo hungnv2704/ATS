@@ -7,7 +7,7 @@ import { useMaster } from '@/lib/hooks';
 import { useAuth, useToast } from '@/lib/providers';
 import type { JdCriteria, JobItem, JobStatus, Requisition } from '@/lib/types';
 import { can, fmtDate, nameOf } from '@/lib/format';
-import { Async, Badge, EmptyState, Field, Modal, PageHeader, Spinner } from '@/components/ui';
+import { Async, Badge, ConfirmDeleteModal, EmptyState, Field, Modal, PageHeader, Spinner } from '@/components/ui';
 
 const statusLabel: Record<JobStatus, string> = {
   APPROVED: 'Đã duyệt',
@@ -32,6 +32,7 @@ export default function Jobs() {
   const [params, setParams] = useSearchParams();
   const prefillReqId = params.get('requisitionId') ?? '';
   const [filter, setFilter] = useState<string>('');
+  const [deleteTarget, setDeleteTarget] = useState<JobItem | null>(null);
   const [editing, setEditing] = useState<Partial<JobItem> | null>(() =>
     prefillReqId ? { requisitionId: prefillReqId, employmentType: 'HYBRID', status: 'OPEN' } : null,
   );
@@ -71,6 +72,16 @@ export default function Jobs() {
     mutationFn: (id: string) => api.post(`/jobs/${id}/clone`),
     onSuccess: () => {
       toast.success('Đã nhân bản tin tuyển dụng');
+      refresh();
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => api.del(`/jobs/${id}`),
+    onSuccess: () => {
+      toast.success('Đã xóa tin tuyển dụng');
+      setDeleteTarget(null);
       refresh();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -158,6 +169,15 @@ export default function Jobs() {
                             <button className="btn-ghost btn-sm" onClick={() => cloneMut.mutate(j.id)} title="Nhân bản">
                               <Copy className="h-3.5 w-3.5" /> Clone
                             </button>
+                            {(j.status === 'DRAFT' || j.status === 'CLOSED') && (j.applicationCount ?? 0) === 0 && (
+                              <button
+                                className="btn-ghost btn-sm text-danger hover:bg-danger-bg"
+                                onClick={() => setDeleteTarget(j)}
+                                title="Xóa tin tuyển dụng chưa có hồ sơ"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" /> Xóa
+                              </button>
+                            )}
                           </div>
                         )}
                       </td>
@@ -169,6 +189,20 @@ export default function Jobs() {
           )}
         </Async>
       </div>
+
+      <ConfirmDeleteModal
+        open={!!deleteTarget}
+        title="Xóa tin tuyển dụng"
+        description={
+          <>
+            Bạn có chắc chắn muốn xóa tin tuyển dụng <b>{deleteTarget?.title}</b> không?
+          </>
+        }
+        confirmLabel="Xóa tin tuyển dụng"
+        busy={deleteMut.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && deleteMut.mutate(deleteTarget.id)}
+      />
 
       {editing && (
         <JobEditorModal
